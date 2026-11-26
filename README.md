@@ -11,11 +11,11 @@ A git dependency pinned to a tag, never a branch (`Cargo.lock` records the commi
 
 ```toml
 [dependencies]
-anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.1.1" }
+anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.2.0" }
 sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
 
 [dev-dependencies]
-anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.1.1", features = ["testing"] }
+anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.2.0", features = ["testing"] }
 ```
 
 anchor pulls sqlx 0.9 with `postgres`, `migrate`, `runtime-tokio` and `tls-rustls`; the consumer adds `macros` (for
@@ -25,7 +25,7 @@ anchor pulls sqlx 0.9 with `postgres`, `migrate`, `runtime-tokio` and `tls-rustl
 
 | Module | What |
 | --- | --- |
-| `pool` | `PoolConfig::new(max, acquire_timeout)` (all five knobs are fields, documented values for the rest), `connect` (checks the server), `connect_lazy`, `connect_options`, `normalize_url` |
+| `pool` | `PoolConfig::new(max, acquire_timeout)` (every knob is a field, documented values for the rest; `.with_session_timeouts(statement, idle_in_transaction)` sets PostgreSQL's `statement_timeout` and `idle_in_transaction_session_timeout` on every connection), `connect` (checks the server), `connect_lazy`, `connect_options`, `normalize_url` |
 | `migrations` | `migrate`, `head_version`, `check_schema` -> `SchemaError::{Missing, Dirty, Behind, Gap, Db}`, `compare_versions` (pure), `is_up(pool, timeout)` |
 | `error` | `DbError` (`Sqlx`, `Migrate`, `Config`), `begin(pool)`, `DbError::is_unique_violation(constraint)` |
 | `testing` (feature) | `TestDb::{from_template, migrated, empty}` + `cleanup()`, `admin_url_from_env(var)` |
@@ -44,7 +44,9 @@ use sqlx::migrate::Migrator;
 static MIGRATOR: Migrator = sqlx::migrate!("./tests/migrations");
 
 # async fn run(url: &str) -> Result<(), Box<dyn std::error::Error>> {
-let pool = anchor::connect(url, &PoolConfig::new(10, Duration::from_secs(5))).await?;
+let config = PoolConfig::new(10, Duration::from_secs(5))
+    .with_session_timeouts(Duration::from_secs(30), Duration::from_secs(60));
+let pool = anchor::connect(url, &config).await?;
 match anchor::check_schema(&pool, &MIGRATOR).await {
     Ok(()) => {}
     Err(SchemaError::Behind { applied, expected }) => eprintln!("run migrate: {applied} < {expected}"),
