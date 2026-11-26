@@ -1,0 +1,38 @@
+---
+name: anchor
+description: Use the anchor Rust crate for PostgreSQL with sqlx - pool and URL, migrations, a version-based schema check, a readiness probe and throwaway test databases. Use when a Rust service depends on anchor, or when you add a database connection, migration check, readiness probe or database test to one.
+license: MIT OR Apache-2.0
+compatibility: anchor 0.1 (git tag v0.1.0), sqlx 0.9, Rust 1.94 or newer
+---
+
+# anchor
+
+anchor is a small Rust library: the PostgreSQL and sqlx basics a service needs. It has no schema and no queries; the
+service owns its migrations and SQL. The README ("Use", "Test databases", "Words") and the crate docs are the reference.
+
+## When to use
+
+- `Cargo.toml` lists `anchor` (a git dependency pinned to a tag): call it instead of writing pool, URL or schema-check
+  code by hand.
+- You add a database connection, a start-up schema check, a readiness probe or a database test to a Rust service.
+
+## Steps
+
+1. Add the dependency as the README "Install" section shows: a git `tag`, never a branch; `features = ["testing"]` only
+   in `[dev-dependencies]`.
+2. Pool: `anchor::connect(url, &PoolConfig::new(max, acquire_timeout))`. URLs may be `postgres://`, `postgresql://` or
+   `postgresql+driver://`; anything else is a `DbError::Config`. Every connection runs in UTC.
+3. Migrations: embed them in the service (`static MIGRATOR: Migrator = sqlx::migrate!("./migrations")`). Only the
+   release step calls `anchor::migrate`; the server calls `anchor::check_schema(&pool, &MIGRATOR)` at start and stops
+   on `SchemaError::{Missing, Dirty, Behind, Gap}`. A database ahead of the binary passes.
+4. Readiness: `anchor::is_up(&pool, timeout)` returns a bool within the limit.
+5. Errors: map `DbError` and `SchemaError` to the service's own error type; `DbError::is_unique_violation("<constraint>")`
+   tells a duplicate row apart.
+6. Tests: `anchor::testing::admin_url_from_env("<YOUR_VAR>")`, then `TestDb::migrated(&admin, &MIGRATOR)` (or
+   `TestDb::from_template` for speed); call `db.cleanup().await` at the end.
+
+## Rules
+
+- Do not copy anchor's code into the service, and do not patch it with `[patch]`: a fix is a new anchor release.
+- To upgrade, change the tag and read `CHANGELOG.md` between the two tags, the Migration lines first.
+- This skill only edits the service's own Rust files and `Cargo.toml`; it runs no scripts and fetches nothing.

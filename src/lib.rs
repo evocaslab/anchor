@@ -1,0 +1,25 @@
+//! `anchor`: the Postgres and sqlx basics every evocaslab service needs, with no schema of its own.
+//!
+//! | Module | What |
+//! | --- | --- |
+//! | [`pool`] | [`PoolConfig`] (every knob explicit), [`connect`], [`connect_lazy`], [`connect_options`] (URL forms, `TimeZone=UTC`) |
+//! | [`error`] | [`DbError`], [`begin`], [`DbError::is_unique_violation`] |
+//! | [`migrations`] | [`migrate`], [`head_version`], [`check_schema`] (version based), [`SchemaError`], [`is_up`] |
+//! | `testing` (feature `testing`) | `TestDb`: a throwaway database per test, from a template or migrated |
+//!
+//! The consumer owns the migrations (`static MIGRATOR: Migrator = sqlx::migrate!("./migrations")`), the queries and
+//! the mapping of [`DbError`] and [`SchemaError`] to its own error type; this crate gives the parts that were
+//! copied between services. Practices are asserted by tests in `tests/practices.rs`.
+//!
+//! Crate API facts (sqlx 0.9): SQL strings that are not `'static` literals must be wrapped in
+//! `sqlx::AssertSqlSafe`; a `Migrator` also lists down migrations, which this crate ignores.
+
+pub mod error;
+pub mod migrations;
+pub mod pool;
+#[cfg(feature = "testing")]
+pub mod testing;
+
+pub use error::{DbError, begin};
+pub use migrations::{SchemaError, check_schema, head_version, is_up, migrate};
+pub use pool::{PoolConfig, connect, connect_lazy, connect_options};
