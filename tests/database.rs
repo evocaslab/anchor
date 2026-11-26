@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use anchor::testing::{TestDb, admin_url_from_env};
-use anchor::{DbError, SchemaError};
+use anchor::{DbError, PoolConfig, SchemaError};
 use sqlx::migrate::Migrator;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./tests/migrations");
@@ -184,4 +184,24 @@ async fn a_url_query_survives_and_cleanup_and_drop_remove_the_database() {
             .unwrap();
     assert!(!exists, "Drop left {name} behind");
     admin_db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_pool_with_session_timeouts_sets_them_on_every_connection() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::empty(&url).await.unwrap();
+    let config = PoolConfig::new(2, Duration::from_secs(5))
+        .with_session_timeouts(Duration::from_secs(30), Duration::from_mins(1));
+    let pool = anchor::connect(&db.url, &config).await.unwrap();
+    let statement: String = sqlx::query_scalar("SHOW statement_timeout")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let idle: String = sqlx::query_scalar("SHOW idle_in_transaction_session_timeout")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!((statement.as_str(), idle.as_str()), ("30s", "1min"));
+    pool.close().await;
+    db.cleanup().await.unwrap();
 }

@@ -1,6 +1,6 @@
 [package]
 name = "anchor"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 # MSRV: raising it is a breaking change for consumers, note it in CHANGELOG.md.
 rust-version = "1.94"

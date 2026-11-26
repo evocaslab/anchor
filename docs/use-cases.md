@@ -8,6 +8,7 @@ that links it.
 | --- | --- | --- | --- |
 | service | open a pool from the URL in my config, in any of the usual spellings | one config value works for the Rust and the Python tools | `connect`, `connect_lazy`, `normalize_url` (`postgres://`, `postgresql://`, `postgresql+driver://`) |
 | service | set every pool limit on purpose | the pool never runs on a default nobody chose | `PoolConfig::new(max, acquire_timeout)` and its public fields |
+| service | cap a runaway statement and a transaction left open | one slow query or a stuck worker cannot hold locks for ever | `PoolConfig::with_session_timeouts(statement, idle_in_transaction)` |
 | service | get timestamps in UTC whatever the server's setting | times compare and store alike everywhere | every connection sets `TimeZone=UTC` |
 | release step | apply the pending migrations once, safely when two run at once | a deploy migrates before the new binary serves | `migrate` (sqlx's advisory lock) |
 | service at start | refuse a database that is behind my migrations, but accept one that is ahead | a rolling deploy works and a forgotten migration stops the start | `check_schema` -> `SchemaError::{Missing, Dirty, Behind, Gap}` |

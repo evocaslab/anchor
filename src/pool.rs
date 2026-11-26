@@ -21,6 +21,12 @@ pub struct PoolConfig {
     pub idle_timeout: Option<Duration>,
     /// Close a connection this old; `None` never recycles by age.
     pub max_lifetime: Option<Duration>,
+    /// PostgreSQL `statement_timeout` on every pooled connection: a longer statement is cancelled.
+    /// `None` leaves the server's setting; `Some(Duration::ZERO)` turns the limit off (for a migration run).
+    pub statement_timeout: Option<Duration>,
+    /// PostgreSQL `idle_in_transaction_session_timeout` on every pooled connection: a session idle inside an
+    /// open transaction this long is ended, which frees its locks. `None` and zero as for `statement_timeout`.
+    pub idle_in_transaction_timeout: Option<Duration>,
 }
 
 /// sqlx's own idle timeout, pinned here so a sqlx upgrade cannot change it silently.
@@ -30,7 +36,8 @@ pub const DEFAULT_MAX_LIFETIME: Duration = Duration::from_mins(30);
 
 impl PoolConfig {
     /// A config with the two numbers every service must decide; the rest are the documented values
-    /// `min_connections` 0, `idle_timeout` [`DEFAULT_IDLE_TIMEOUT`], `max_lifetime` [`DEFAULT_MAX_LIFETIME`].
+    /// `min_connections` 0, `idle_timeout` [`DEFAULT_IDLE_TIMEOUT`], `max_lifetime` [`DEFAULT_MAX_LIFETIME`], and no
+    /// session timeouts (set them with [`PoolConfig::with_session_timeouts`]).
     #[must_use]
     pub const fn new(max_connections: u32, acquire_timeout: Duration) -> Self {
         Self {
@@ -39,7 +46,42 @@ impl PoolConfig {
             acquire_timeout,
             idle_timeout: Some(DEFAULT_IDLE_TIMEOUT),
             max_lifetime: Some(DEFAULT_MAX_LIFETIME),
+            statement_timeout: None,
+            idle_in_transaction_timeout: None,
         }
+    }
+
+    /// The same config with both session timeouts set, which HQ database-performance asks of every service.
+    #[must_use]
+    pub const fn with_session_timeouts(
+        self,
+        statement: Duration,
+        idle_in_transaction: Duration,
+    ) -> Self {
+        Self {
+            statement_timeout: Some(statement),
+            idle_in_transaction_timeout: Some(idle_in_transaction),
+            ..self
+        }
+    }
+
+    /// The URL's connect options with this config's session timeouts added, in milliseconds.
+    ///
+    /// # Errors
+    /// As [`connect_options`].
+    pub fn connect_options(&self, url: &str) -> Result<PgConnectOptions, DbError> {
+        let session = [
+            ("statement_timeout", self.statement_timeout),
+            (
+                "idle_in_transaction_session_timeout",
+                self.idle_in_transaction_timeout,
+            ),
+        ];
+        Ok(connect_options(url)?.options(
+            session
+                .into_iter()
+                .filter_map(|(name, value)| value.map(|d| (name, d.as_millis().to_string()))),
+        ))
     }
 
     fn options(&self) -> PgPoolOptions {
@@ -100,7 +142,10 @@ pub fn connect_options(url: &str) -> Result<PgConnectOptions, DbError> {
 /// # Errors
 /// An invalid URL, or the server cannot be reached within the acquire timeout.
 pub async fn connect(url: &str, config: &PoolConfig) -> Result<PgPool, DbError> {
-    Ok(config.options().connect_with(connect_options(url)?).await?)
+    Ok(config
+        .options()
+        .connect_with(config.connect_options(url)?)
+        .await?)
 }
 
 /// Opens a pool that connects on first use; for tests of code that may never touch the database.
@@ -108,5 +153,7 @@ pub async fn connect(url: &str, config: &PoolConfig) -> Result<PgPool, DbError> 
 /// # Errors
 /// An invalid URL.
 pub fn connect_lazy(url: &str, config: &PoolConfig) -> Result<PgPool, DbError> {
-    Ok(config.options().connect_lazy_with(connect_options(url)?))
+    Ok(config
+        .options()
+        .connect_lazy_with(config.connect_options(url)?))
 }
