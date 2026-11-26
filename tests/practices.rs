@@ -85,6 +85,38 @@ fn a_pool_config_states_every_value() {
     assert_eq!(config.acquire_timeout, Duration::from_secs(5));
     assert_eq!(config.idle_timeout, Some(DEFAULT_IDLE_TIMEOUT));
     assert_eq!(config.max_lifetime, Some(DEFAULT_MAX_LIFETIME));
+    assert_eq!(config.statement_timeout, None);
+    assert_eq!(config.idle_in_transaction_timeout, None);
+}
+
+#[test]
+fn session_timeouts_become_millisecond_startup_options_after_utc() {
+    let plain = PoolConfig::new(2, Duration::from_secs(5));
+    assert_eq!(
+        plain
+            .connect_options("postgresql://u@h/db")
+            .unwrap()
+            .get_options(),
+        Some("-c TimeZone=UTC")
+    );
+    let limited = plain.with_session_timeouts(Duration::from_secs(30), Duration::from_mins(1));
+    assert_eq!(limited.statement_timeout, Some(Duration::from_secs(30)));
+    assert_eq!(
+        limited
+            .connect_options("postgresql://u@h/db")
+            .unwrap()
+            .get_options(),
+        Some(
+            "-c TimeZone=UTC -c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000"
+        )
+    );
+    let off = plain.with_session_timeouts(Duration::ZERO, Duration::ZERO);
+    assert_eq!(
+        off.connect_options("postgresql://u@h/db")
+            .unwrap()
+            .get_options(),
+        Some("-c TimeZone=UTC -c statement_timeout=0 -c idle_in_transaction_session_timeout=0")
+    );
 }
 
 #[tokio::test]

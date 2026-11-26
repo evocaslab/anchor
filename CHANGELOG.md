@@ -6,6 +6,22 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-27
+
+### Added
+
+- Session timeouts: `PoolConfig` fields `statement_timeout` and `idle_in_transaction_timeout` (`None` by default:
+  the server's setting), `PoolConfig::with_session_timeouts(statement, idle_in_transaction)`, and
+  `PoolConfig::connect_options(url)`; `connect` and `connect_lazy` send them as startup options in milliseconds on every
+  pooled connection (`Duration::ZERO` turns a limit off, for a migration run). HQ database-performance asks every
+  service to set both; before this a consumer rebuilt `PgPoolOptions` itself.
+
+### Changed
+
+- `PoolConfig` has two more public fields. **Migration**: a struct literal adds `statement_timeout: None,
+  idle_in_transaction_timeout: None` (or builds from `PoolConfig::new`); move the tag pin to `v0.2.0` and run
+  `cargo update -p anchor`.
+
 ## [0.1.1] - 2026-11-26
 
 ### Added
