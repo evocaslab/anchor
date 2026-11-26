@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to this library. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+versions: [SemVer](https://semver.org/) (breaking = major, minor while `0.x`).
+Every major version carries a **Migration** line: what a consumer changes to upgrade.
+
+## [Unreleased]
+
+## [0.1.1] - 2026-11-26
+
+### Added
+
+- Property tests of the pure public functions (`tests/properties.rs`, `proptest` as a dev-dependency only); no
+  change for consumers.
+- Brand kit: `brand/brand.yaml` (name, EvoCASLab umbrella colours, no own mark) and the brand book `docs/brand.md`.
+
+### Changed
+
+- Fresh public history: the repo starts again from one commit of this tree under the org identity; the old
+  history and tags up to v0.1.0 stay in the private archive repo `anchor-history`. **Migration**: move the
+  git tag pin to `v0.1.1` (older tags are not in this repo) and run `cargo update -p anchor`.
+- License: `MIT OR Apache-2.0` (was proprietary); `LICENSE`, `LICENSE-MIT` and `LICENSE-APACHE` at the root.
+- `check_schema` builds its `SELECT` only from a migrations table name that is a plain, optionally schema-qualified
+  identifier; any other name set on the `Migrator` is a `SchemaError::Db(DbError::Config)` instead of raw SQL text.
+  The default `_sqlx_migrations` is unaffected.
+- `Cargo.lock`: sqlx 0.9.1, `url` 2.5.9 (RUSTSEC-2026-0592) and `libsqlite3-sys` 0.39.1 (RUSTSEC-2026-0459, locked
+  but not built: anchor enables no sqlite feature). A consumer's own lock file decides its versions.
+
+### Fixed
+
+- `testing`: the best-effort drop of a `TestDb` that was not cleaned up gives up after 3 attempts (100 ms apart) and
+  5 s at most, instead of retrying for up to 20 s when the server is gone. `cleanup()` and the creation of a database
+  keep the 40 x 500 ms connect retry.
+
+## [0.1.0] - 2026-11-02
+
+### Added
+
+- `pool`: `PoolConfig` (all pool settings explicit), `connect`, `connect_lazy`, `connect_options`, `normalize_url`
+  (`postgresql+psycopg://` style prefixes accepted, other schemes refused, `TimeZone=UTC` forced).
+- `migrations`: `migrate`, `head_version`, `check_schema` by version (`SchemaError::{Missing, Dirty, Behind, Gap, Db}`,
+  finds gap-filled history that a count misses), `compare_versions`, `is_up` for readiness probes.
+- `error`: `DbError`, `begin`, `DbError::is_unique_violation(constraint)`.
+- Feature `testing`: `TestDb::{from_template, migrated, empty}`, `cleanup()` and best-effort drop on `Drop`,
+  `admin_url_from_env(var)`, connect retry (40 x 500 ms).
+- The practices as tests in `tests/practices.rs`; tests against a real server in `tests/database.rs`
+  (`ANCHOR_TEST_DATABASE_URL`, started by `scripts/quality/with-postgres.sh` in the gate).
+
+[Unreleased]: https://github.com/evocaslab/anchor/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/evocaslab/anchor/releases/tag/v0.1.0

@@ -1,0 +1,272 @@
+//! Built-in practice tests: what every consumer gets by upgrading (HQ practices/shared-libraries.md, rule 8).
+//! Pure logic only; the tests that need a server are in `tests/database.rs`.
+
+use std::borrow::Cow;
+use std::cell::Cell;
+use std::fmt;
+use std::time::Duration;
+
+use anchor::migrations::compare_versions;
+use anchor::pool::{DEFAULT_IDLE_TIMEOUT, DEFAULT_MAX_LIFETIME, normalize_url};
+use anchor::testing::{quote_ident, retry, with_database};
+use anchor::{DbError, PoolConfig, SchemaError, connect_options};
+use sqlx::error::{DatabaseError, ErrorKind};
+
+// URL
+
+#[test]
+fn a_python_driver_suffix_is_dropped() {
+    for (given, want) in [
+        (
+            "postgresql+psycopg://u:p@h:5432/db",
+            "postgresql://u:p@h:5432/db",
+        ),
+        (
+            "postgres+asyncpg://h/db?sslmode=disable",
+            "postgres://h/db?sslmode=disable",
+        ),
+        ("  postgresql://h/db \n", "postgresql://h/db"),
+        ("postgres://h/db", "postgres://h/db"),
+    ] {
+        assert_eq!(normalize_url(given).unwrap(), want);
+    }
+}
+
+#[test]
+fn a_url_that_is_not_postgres_fails_loudly() {
+    for bad in [
+        "sqlite:///x.db",
+        "mysql://h/db",
+        "postgresqlx://h/db",
+        "h/db",
+        "",
+        "postgresql+://h/db",
+    ] {
+        assert!(
+            matches!(normalize_url(bad), Err(DbError::Config(_))),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn connections_are_forced_to_utc() {
+    let options = connect_options("postgresql+psycopg://u@h/db").unwrap();
+    assert_eq!(options.get_database(), Some("db"));
+    assert_eq!(options.get_options(), Some("-c TimeZone=UTC"));
+}
+
+// no schema (ARCHITECTURE.md, Invariants)
+
+#[test]
+fn anchor_owns_no_schema() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert!(
+        !root.join("migrations").exists(),
+        "anchor ships no migrations"
+    );
+    for entry in std::fs::read_dir(root.join("src")).unwrap() {
+        let source = std::fs::read_to_string(entry.unwrap().path())
+            .unwrap()
+            .to_uppercase();
+        for ddl in ["CREATE TABLE", "ALTER TABLE", "CREATE INDEX"] {
+            assert!(!source.contains(ddl), "DDL in src: {ddl}");
+        }
+    }
+}
+
+// pool config
+
+#[test]
+fn a_pool_config_states_every_value() {
+    let config = PoolConfig::new(8, Duration::from_secs(5));
+    assert_eq!(config.max_connections, 8);
+    assert_eq!(config.min_connections, 0);
+    assert_eq!(config.acquire_timeout, Duration::from_secs(5));
+    assert_eq!(config.idle_timeout, Some(DEFAULT_IDLE_TIMEOUT));
+    assert_eq!(config.max_lifetime, Some(DEFAULT_MAX_LIFETIME));
+}
+
+#[tokio::test]
+async fn a_lazy_pool_does_not_touch_the_server() {
+    let pool = anchor::connect_lazy(
+        "postgresql://u@127.0.0.1:1/db",
+        &PoolConfig::new(2, Duration::from_millis(200)),
+    )
+    .unwrap();
+    assert_eq!(pool.size(), 0);
+    assert!(!anchor::is_up(&pool, Duration::from_millis(300)).await);
+}
+
+// schema versions
+
+#[test]
+fn a_database_at_the_head_passes() {
+    assert!(compare_versions(&[1, 2, 3], &[1, 2, 3], &[]).is_ok());
+    assert!(compare_versions(&[], &[], &[]).is_ok());
+}
+
+#[test]
+fn a_database_ahead_of_the_binary_passes() {
+    assert!(compare_versions(&[1, 2], &[1, 2, 3], &[]).is_ok());
+}
+
+#[test]
+fn a_database_behind_the_head_says_both_versions() {
+    let Err(SchemaError::Behind { applied, expected }) = compare_versions(&[1, 2, 3], &[1, 2], &[])
+    else {
+        panic!("expected Behind");
+    };
+    assert_eq!((applied, expected), (2, 3));
+    assert!(matches!(
+        compare_versions(&[1], &[], &[]),
+        Err(SchemaError::Behind {
+            applied: 0,
+            expected: 1
+        })
+    ));
+}
+
+#[test]
+fn a_gap_filled_history_is_found_even_when_the_count_matches() {
+    // Three embedded versions, three rows applied, but version 2 is missing and an unknown 9 sits there: a count
+    // check passes, the version check does not.
+    let Err(SchemaError::Gap { versions }) = compare_versions(&[1, 2, 3], &[1, 3, 9], &[]) else {
+        panic!("expected Gap");
+    };
+    assert_eq!(versions, vec![2]);
+}
+
+#[test]
+fn a_failed_row_is_dirty_before_anything_else() {
+    assert!(matches!(
+        compare_versions(&[1, 2, 3], &[1], &[3, 2]),
+        Err(SchemaError::Dirty { version: 2 })
+    ));
+}
+
+// errors
+
+#[derive(Debug)]
+struct Fake {
+    kind: ErrorKind,
+    constraint: Option<&'static str>,
+}
+
+impl fmt::Display for Fake {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("fake database error")
+    }
+}
+
+impl std::error::Error for Fake {}
+
+impl DatabaseError for Fake {
+    fn message(&self) -> &'static str {
+        "fake database error"
+    }
+    fn code(&self) -> Option<Cow<'_, str>> {
+        None
+    }
+    fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+        self
+    }
+    fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+        self
+    }
+    fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+        self
+    }
+    fn constraint(&self) -> Option<&str> {
+        self.constraint
+    }
+    fn kind(&self) -> ErrorKind {
+        match self.kind {
+            ErrorKind::UniqueViolation => ErrorKind::UniqueViolation,
+            _ => ErrorKind::Other,
+        }
+    }
+}
+
+fn database_error(kind: ErrorKind, constraint: Option<&'static str>) -> DbError {
+    sqlx::Error::Database(Box::new(Fake { kind, constraint })).into()
+}
+
+#[test]
+fn a_unique_violation_is_matched_by_constraint_name() {
+    let error = database_error(ErrorKind::UniqueViolation, Some("users_email_key"));
+    assert!(error.is_unique_violation("users_email_key"));
+    assert!(!error.is_unique_violation("users_name_key"));
+    assert!(error.is_any_unique_violation());
+}
+
+#[test]
+fn other_errors_are_not_unique_violations() {
+    assert!(
+        !database_error(ErrorKind::Other, Some("users_email_key"))
+            .is_unique_violation("users_email_key")
+    );
+    assert!(!DbError::from(sqlx::Error::PoolTimedOut).is_unique_violation("x"));
+    assert!(!DbError::Config("x".to_owned()).is_any_unique_violation());
+}
+
+#[test]
+fn sqlx_errors_convert_with_question_mark() {
+    fn fails() -> Result<(), DbError> {
+        Err(sqlx::Error::RowNotFound)?
+    }
+    assert!(matches!(
+        fails(),
+        Err(DbError::Sqlx(sqlx::Error::RowNotFound))
+    ));
+}
+
+// test database helpers
+
+#[test]
+fn the_database_name_is_replaced_and_the_query_kept() {
+    for (url, want) in [
+        (
+            "postgres://u:p@h:5432/postgres",
+            "postgres://u:p@h:5432/new",
+        ),
+        (
+            "postgres://u:p@h:5432/postgres?sslmode=disable&x=1",
+            "postgres://u:p@h:5432/new?sslmode=disable&x=1",
+        ),
+        ("postgres://u@h", "postgres://u@h/new"),
+        (
+            "postgres://u@h?sslmode=disable",
+            "postgres://u@h/new?sslmode=disable",
+        ),
+    ] {
+        assert_eq!(with_database(url, "new"), want);
+    }
+}
+
+#[test]
+fn identifiers_are_quoted() {
+    assert_eq!(quote_ident("tpl"), "\"tpl\"");
+    assert_eq!(quote_ident("a\"; DROP"), "\"a\"\"; DROP\"");
+}
+
+#[tokio::test]
+async fn retry_stops_at_the_first_success_and_at_the_attempt_limit() {
+    let calls = Cell::new(0_u32);
+    let ok: Result<u32, &str> = retry(5, Duration::from_millis(1), || {
+        calls.set(calls.get() + 1);
+        let n = calls.get();
+        async move { if n < 3 { Err("not yet") } else { Ok(n) } }
+    })
+    .await;
+    assert_eq!(ok, Ok(3));
+
+    let calls = Cell::new(0_u32);
+    let failed: Result<(), u32> = retry(4, Duration::from_millis(1), || {
+        calls.set(calls.get() + 1);
+        let n = calls.get();
+        async move { Err(n) }
+    })
+    .await;
+    assert_eq!(failed, Err(4));
+}
