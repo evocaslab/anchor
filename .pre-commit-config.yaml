@@ -11,7 +11,7 @@ default_stages: [pre-commit]
 
 repos:
 -   repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.5
+    rev: 0.13.10
     hooks:
     -   id: uv-lock
 
@@ -62,13 +62,13 @@ repos:
 
 -   repo: https://github.com/igorshubovych/markdownlint-cli
     # Structural checks only (rules in .markdownlint.yaml). Needs Node.js on PATH.
-    rev: v0.49.1
+    rev: v0.50.1
     hooks:
     -   id: markdownlint
 
 -   repo: https://github.com/Alirex/pre-commit-just
     # Justfile formatter.
-    rev: "v0.2.1"
+    rev: "v0.2.2"
     hooks:
     -   id: format-justfile
 
@@ -88,7 +88,7 @@ repos:
 
 -   repo: https://github.com/astral-sh/ruff-pre-commit
     # Ruff version.
-    rev: v0.17.1
+    rev: v0.17.6
     hooks:
     -   id: ruff-check
         # Run the linter.
@@ -104,7 +104,8 @@ repos:
         name: needs.yaml lint
         entry: uv run --script scripts/needs.py lint
         language: system
-        files: ^(needs\.yaml|scripts/needs\.py|rust-toolchain\.toml|\.python-version|pyproject\.toml)$
+        files:
+          ^(needs\.yaml|scripts/needs\.py|rust-toolchain\.toml|\.python-version|pyproject\.toml)$
         pass_filenames: false
     -   id: needs-render
         # The README Needs table is generated from needs.yaml.
@@ -131,7 +132,10 @@ repos:
         # Bulwark static scan, public preset (Semgrep rules, osv, gitleaks history), `just q-bulwark`. Manual stage:
         # it needs `bulwark` on PATH and BULWARK_RULES set to its rules directory (evocaslab/bulwark).
         name: bulwark (public preset)
-        entry: bash -c 'BULWARK_SEMGREP="${BULWARK_SEMGREP:-uvx --from semgrep semgrep}" bulwark scan static . --rules "${BULWARK_RULES:?set BULWARK_RULES to the bulwark rules directory}" --preset public --fail-on medium'
+        entry: bash -c 'BULWARK_SEMGREP="${BULWARK_SEMGREP:-uvx --from semgrep
+          semgrep}" bulwark scan static . --rules "${BULWARK_RULES:?set
+          BULWARK_RULES to the bulwark rules directory}" --preset public
+          --fail-on medium'
         language: system
         stages: [manual]
         always_run: true
@@ -164,7 +168,8 @@ repos:
         pass_filenames: false
     -   id: cargo-doc
         name: cargo doc
-        entry: env RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --locked
+        entry: env RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+          --locked
         language: system
         files: \.(rs|toml|md)$
         pass_filenames: false
