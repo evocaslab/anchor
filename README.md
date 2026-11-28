@@ -1,8 +1,8 @@
 # anchor
 
-evocaslab shared Rust library: the PostgreSQL and sqlx basics that teleporto, optiomni and other apps each copied
-(pool, URL handling, migrations, schema check, readiness probe, test databases). It has no schema, queries or error
-mapping of its own. Rules for libraries: HQ
+PostgreSQL and sqlx basics for Rust services: connection pool, URL handling, migrations, a version-based schema
+check, a readiness probe and throwaway test databases. It has no schema, queries or error mapping of its own, so any
+sqlx service can use it. Part of [evocaslab](https://github.com/evocaslab); rules for its shared libraries: HQ
 [shared-libraries](https://github.com/evocaslab/hq/blob/main/practices/shared-libraries.md).
 
 ## Install
