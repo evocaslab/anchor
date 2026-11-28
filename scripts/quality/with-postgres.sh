@@ -4,15 +4,56 @@
 # Starts postgres in a container on a random loopback port, exports ANCHOR_TEST_DATABASE_URL for the command and
 # removes the container afterwards (EXIT trap; TERM and INT run it too). Labelled for `just machine-test-containers`
 # (HQ practices/testing.md#throwaway-service-containers). When the variable is already set (CI service container,
-# a dev server), the command just runs. Without it and without docker: fail with the fix.
+# a dev server), the command just runs. Without docker but with the Postgres server binaries (the self-hosted CI
+# runner image: no Docker socket, HQ practices/github-actions-runners.md), it starts a throwaway cluster with
+# initdb and pg_ctl in a temp directory instead. With neither: fail with the fix.
 set -euo pipefail
 
 if [[ -n "${ANCHOR_TEST_DATABASE_URL:-}" ]]; then
     exec "$@"
 fi
+
+# The directory of initdb and pg_ctl: on PATH, else Debian's versioned folder (the newest one).
+pg_bindir() {
+    if command -v pg_ctl >/dev/null 2>&1 && command -v initdb >/dev/null 2>&1; then
+        dirname "$(command -v pg_ctl)"
+        return 0
+    fi
+    local dir
+    dir="$(find /usr/lib/postgresql -maxdepth 2 -type d -name bin 2>/dev/null | sort -V | tail -n 1)"
+    [[ -n "${dir}" && -x "${dir}/pg_ctl" && -x "${dir}/initdb" ]] || return 1
+    echo "${dir}"
+}
+
 if ! command -v docker >/dev/null 2>&1; then
-    echo "with-postgres: no ANCHOR_TEST_DATABASE_URL and no docker; start Docker or set the URL" >&2
-    exit 1
+    if ! bindir="$(pg_bindir)"; then
+        echo "with-postgres: no ANCHOR_TEST_DATABASE_URL, no docker and no Postgres server binaries;" \
+            "start Docker, install postgresql or set the URL" >&2
+        exit 1
+    fi
+    data="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/anchor-test-pg.XXXXXX")"
+    trap '"${bindir}/pg_ctl" -D "${data}/db" -m immediate stop >/dev/null 2>&1 || true; rm -rf "${data}"' EXIT
+    trap 'exit 143' TERM INT
+    "${bindir}/initdb" -D "${data}/db" -U postgres --auth=trust --no-sync >/dev/null
+    # A random loopback port; retry when another cluster holds it.
+    started=""
+    for _ in 1 2 3 4 5; do
+        port=$((20000 + RANDOM % 20000))
+        if "${bindir}/pg_ctl" -D "${data}/db" -l "${data}/server.log" -w -t 30 \
+            -o "-h 127.0.0.1 -p ${port} -k ${data} -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=200" \
+            start >/dev/null; then
+            started=1
+            break
+        fi
+    done
+    if [[ -z "${started}" ]]; then
+        echo "with-postgres: pg_ctl could not start a cluster; log: ${data}/server.log" >&2
+        cat "${data}/server.log" >&2 || true
+        exit 1
+    fi
+    export ANCHOR_TEST_DATABASE_URL="postgres://postgres@127.0.0.1:${port}/postgres"
+    "$@"
+    exit $?
 fi
 
 image="${ANCHOR_TEST_PG_IMAGE:-postgres:18-alpine}"
