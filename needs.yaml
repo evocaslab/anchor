@@ -34,12 +34,13 @@ needs:
   - {kind: tool, name: claude, contexts: [develop], level: optional, fallback: "edit by hand without agent sessions",
      why: "Claude Code is the agent that works in this repo", check: command, fix: "https://claude.com/claude-code"}
   - {kind: tool, name: docker, contexts: [develop, test, ci], part: db-tests, level: optional,
-     fallback: "set ANCHOR_TEST_DATABASE_URL to a Postgres superuser", check: command,
+     fallback: "the Postgres server binaries (initdb, pg_ctl; the CI runner image) or ANCHOR_TEST_DATABASE_URL",
+     check: command,
      why: "the database tests start a throwaway Postgres (scripts/quality/with-postgres.sh)",
      fix: "install Docker"}
   - {kind: service, name: docker-daemon, contexts: [develop, test, ci], part: db-tests, level: optional,
      provided_by: throwaway-container, version: "18", check: docker,
-     fallback: "set ANCHOR_TEST_DATABASE_URL to a Postgres superuser",
+     fallback: "the Postgres server binaries (initdb, pg_ctl; the CI runner image) or ANCHOR_TEST_DATABASE_URL",
      why: "the database tests run against a real Postgres 18 in a container"}
   - {kind: env, names: [ANCHOR_TEST_DATABASE_URL], secret: true, contexts: [develop, test], part: db-tests,
      level: optional, fallback: "a throwaway Postgres container is started",
