@@ -36,7 +36,7 @@ forbid migrations.rs pool testing
 
 for file in src/*.rs; do
     name="${file#src/}"
-    [ "${name}" = "migrations.rs" ] && continue
+    [[ "${name}" = "migrations.rs" ]] && continue
     if code "${name}" | grep -q 'sqlx::query'; then
         echo "queries: src/${name} runs sqlx queries; only src/migrations.rs may"
         problems=$((problems + 1))
@@ -52,7 +52,7 @@ if ! grep -qE '^default = \[\]' Cargo.toml; then
     problems=$((problems + 1))
 fi
 
-if [ "${problems}" -gt 0 ]; then
+if [[ "${problems}" -gt 0 ]]; then
     echo "${problems} boundary problem(s)" >&2
     exit 1
 fi
