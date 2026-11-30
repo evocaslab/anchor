@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>anchor</title>
+<meta name="description" content="PostgreSQL and sqlx basics for Rust services: connection pool, URL handling, migrations, a version-based schema check, a readiness probe and throwaway test databases.">
+<link rel="canonical" href="https://docs.evocaslab.com/anchor/">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>anchor</h1>
+<p>PostgreSQL and sqlx basics for Rust services: connection pool, URL handling, migrations, a version-based schema
+check, a readiness probe and throwaway test databases. It has no schema, queries or error mapping of its own, so any
+sqlx service can use it.</p>
+<p class="small">A Rust library, version 0.x: a minor version may break; every break has a Migration line in the
+changelog.</p>
+
+<h2>Install</h2>
+<p>A git dependency pinned to a tag, never a branch. The package is named <code>evocaslab-anchor</code>; the key
+<code>anchor</code> keeps <code>use anchor::...</code> in your code. Pin the latest
+<a href="https://github.com/evocaslab/anchor/releases">release tag</a>:</p>
+<pre><code>[dependencies]
+anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.3.0", package = "evocaslab-anchor" }
+sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
+
+[dev-dependencies]
+anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.3.0", package = "evocaslab-anchor", features = ["testing"] }</code></pre>
+<p class="small">Tags up to <code>v0.2.0</code> name the package <code>anchor</code>: drop the <code>package</code>
+key when you pin one of them.</p>
+
+<h2>What is in it</h2>
+<ul>
+<li><code>pool</code>: <code>PoolConfig</code>, <code>connect</code>, <code>connect_lazy</code>, URL normalization
+(<code>postgresql://</code>, <code>postgres://</code>, <code>postgresql+psycopg://</code>), session time zone UTC and
+optional session timeouts.</li>
+<li><code>migrations</code>: <code>migrate</code>, <code>check_schema</code> (missing, dirty, behind, gap),
+<code>is_up</code> for a readiness probe.</li>
+<li><code>error</code>: <code>DbError</code>, <code>begin</code>, unique-violation check.</li>
+<li><code>testing</code> (feature): <code>TestDb</code>, a throwaway database per test, from a template or
+migrated.</li>
+</ul>
+
+<h2>API docs</h2>
+<p>The library is not on crates.io, so there is no docs.rs page. Build the API docs for the version you pinned, in
+your own project:</p>
+<pre><code>cargo doc --open -p evocaslab-anchor</code></pre>
+
+<h2>Links</h2>
+<ul>
+<li><a href="https://github.com/evocaslab/anchor#readme">Source and README</a> (use, words, migrating, upgrading)</li>
+<li><a href="https://github.com/evocaslab/anchor/blob/main/CHANGELOG.md">Changelog</a></li>
+<li><a href="https://github.com/evocaslab/anchor/blob/main/ARCHITECTURE.md">Architecture</a></li>
+<li><a href="https://github.com/evocaslab/anchor/blob/main/SECURITY.md">Security policy</a></li>
+<li><a href="llms.txt">llms.txt</a> (this page for AI agents)</li>
+</ul>
+
+<p class="small">Dual licensed under MIT or Apache-2.0, at your option.</p>
+</main>
+</body>
+</html>

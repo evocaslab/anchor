@@ -1,5 +1,6 @@
-# Draft: GitHub runs workflows only from .github/workflows/. Move this file there once the repo is public and its docs
-# site is ready (Pages needs a public repo on the free plan); backlog B-261130-docs-site. The site is served at
+# Draft: GitHub runs workflows only from .github/workflows/. Move this file there once Pages is enabled for the repo
+# (the settings below; backlog B-261130-docs-site), else every push to main fails the deploy. The docs site:
+# docs/site/ (overview page and llms.txt) deployed to GitHub Pages on every push to main. It is served at
 # https://docs.evocaslab.com/anchor/ through the org site's custom domain; never link the github.io URL (HQ
 # practices/public-repo-standard.md, docs site).
 # Repo settings, once: Pages source "GitHub Actions"
@@ -30,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      # The overview page (docs/site/, still to write: B-261130-docs-site) and llms.txt. Every page carries
+      # The overview page (docs/site/) and llms.txt. Every page carries
       # rel=canonical on the docs. URL and the CSP <meta> tag (HQ practices/web-site-privacy-and-headers.md, GitHub
       # Pages: meta-CSP exception).
       - name: Build the site into _site/
