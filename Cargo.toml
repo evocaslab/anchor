@@ -1,5 +1,7 @@
 [package]
-name = "anchor"
+# Registry name carries the umbrella prefix; the import name stays `anchor` ([lib] below; HQ naming-and-rebrand.md).
+# Consumers depend through an alias key: `anchor = { git = "...", tag = "...", package = "evocaslab-anchor" }`.
+name = "evocaslab-anchor"
 version = "0.2.0"
 edition = "2024"
 # MSRV: raising it is a breaking change for consumers, note it in CHANGELOG.md.
@@ -10,6 +12,9 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 # Private library: `cargo publish` is refused; delivery is a git tag (HQ practices/shared-libraries.md).
 publish = false
+
+[lib]
+name = "anchor"
 
 # Document every cargo feature here, one comment line each, and what it pulls in.
 [features]
@@ -23,7 +28,7 @@ thiserror = "2.0.18"
 tokio = { version = "1", default-features = false, features = ["time", "rt"] }
 
 [dev-dependencies]
-anchor = { path = ".", features = ["testing"] }
+anchor = { path = ".", package = "evocaslab-anchor", features = ["testing"] }
 sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 # Property tests of the pure functions (tests/properties.rs); dev only, never reaches a consumer.

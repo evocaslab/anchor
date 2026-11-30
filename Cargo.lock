@@ -9,17 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
-name = "anchor"
-version = "0.2.0"
-dependencies = [
- "anchor",
- "proptest",
- "sqlx",
- "thiserror",
- "tokio",
-]
-
-[[package]]
 name = "atoi"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -292,6 +281,17 @@ checksum = "5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2"
 dependencies = [
  "parking",
  "pin-project-lite",
+]
+
+[[package]]
+name = "evocaslab-anchor"
+version = "0.2.0"
+dependencies = [
+ "evocaslab-anchor",
+ "proptest",
+ "sqlx",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

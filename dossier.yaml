@@ -10,7 +10,7 @@ parts:
   reasoning:
     present: [docs/decisions/]
   design:
-    present: [ARCHITECTURE.md, docs/use-cases.md]
+    present: [ARCHITECTURE.md, docs/use-cases.md, docs/user-stories.md]
   contract:
     present: [README.md, CHANGELOG.md]
   trust:
@@ -19,3 +19,5 @@ parts:
     exempt: one maintainer and no outside contributions yet; the README Develop section covers setup
   agents:
     present: [AGENTS.md, skills/anchor/SKILL.md]
+boundaries: # the module rules of ARCHITECTURE.md (also tests/architecture.rs), checked without a build
+  cmd: [bash, scripts/boundaries.sh]

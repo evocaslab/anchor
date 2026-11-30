@@ -7,16 +7,21 @@ sqlx service can use it. Part of [evocaslab](https://github.com/evocaslab); rule
 
 ## Install
 
-A git dependency pinned to a tag, never a branch (`Cargo.lock` records the commit):
+A git dependency pinned to a tag, never a branch (`Cargo.lock` records the commit). The package is named
+`evocaslab-anchor` (the umbrella prefix, HQ
+[naming-and-rebrand](https://github.com/evocaslab/hq/blob/main/practices/naming-and-rebrand.md)); the alias key keeps
+`use anchor::...` in your code:
 
 ```toml
 [dependencies]
-anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.2.0" }
+anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.3.0", package = "evocaslab-anchor" }
 sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
 
 [dev-dependencies]
-anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.2.0", features = ["testing"] }
+anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.3.0", package = "evocaslab-anchor", features = ["testing"] }
 ```
+
+Tags up to `v0.2.0` still name the package `anchor`: drop the `package` key when you pin one of them.
 
 anchor pulls sqlx 0.9 with `postgres`, `migrate`, `runtime-tokio` and `tls-rustls`; the consumer adds `macros` (for
 `sqlx::migrate!`) and whatever column types it needs (`uuid`, `chrono`, `json`).
@@ -105,7 +110,7 @@ anchor owns the first; each caller maps it to its own language
 
 ## Upgrading
 
-1. Change `tag = "vX.Y.Z"` in the consumer's `Cargo.toml`, run `cargo update -p anchor`.
+1. Change `tag = "vX.Y.Z"` in the consumer's `Cargo.toml`, run `cargo update -p evocaslab-anchor`.
 2. Read [CHANGELOG.md](CHANGELOG.md) between the two tags, the **Migration** lines first.
 3. Run the consumer's gate and its compatibility test; if red, stay on the old tag and file an item.
 
