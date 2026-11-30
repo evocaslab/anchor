@@ -1,0 +1,16 @@
+# anchor
+
+> PostgreSQL and sqlx basics for Rust services: connection pool, URL handling, migrations, a version-based schema check, a readiness probe and throwaway test databases. No schema, queries or error mapping of its own. Rust library, package `evocaslab-anchor`, import name `anchor`; a git dependency pinned to a tag (not on crates.io).
+
+Install: `anchor = { git = "https://github.com/evocaslab/anchor", tag = "<latest vX.Y.Z>", package = "evocaslab-anchor" }`; add `features = ["testing"]` under `[dev-dependencies]` for `TestDb`. API docs: `cargo doc --open -p evocaslab-anchor` in the consuming project.
+
+## Docs
+
+- [README](https://github.com/evocaslab/anchor/blob/main/README.md): install, modules, words, migrating, upgrading
+- [CHANGELOG](https://github.com/evocaslab/anchor/blob/main/CHANGELOG.md): every version, with Migration lines for breaking changes
+- [ARCHITECTURE](https://github.com/evocaslab/anchor/blob/main/ARCHITECTURE.md): modules and the start-up flow of a consumer
+
+## Optional
+
+- [Releases](https://github.com/evocaslab/anchor/releases): tags to pin
+- [Security policy](https://github.com/evocaslab/anchor/blob/main/SECURITY.md)

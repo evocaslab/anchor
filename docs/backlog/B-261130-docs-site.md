@@ -1,6 +1,7 @@
 ---
 id: B-261130-docs-site
-status: todo
+status: blocked
+blocked_by: evocaslab/anchor#16
 requested: 2026-11-30
 area: docs
 ---
@@ -19,4 +20,8 @@ to `main`; HQ `just repos-public-ready evocaslab/anchor` line `docs-site` is `ok
 
 ## Progress
 
-Draft workflow in place; the site content and the move wait for the visibility switch.
+- 2026-11-30: `docs/site/` written (overview page with rel=canonical and the meta CSP, `style.css`, `llms.txt`;
+  API docs are `cargo doc --open -p evocaslab-anchor` in the consumer, since there is no docs.rs) and the README
+  names it (R-2611302305-c13a). Enabling Pages was denied to the agent, so it is the manual action
+  [#16](https://github.com/evocaslab/anchor/issues/16). Left after #16 closes: move the draft to
+  `.github/workflows/pages.yml`, land, and check `repos-public-ready evocaslab/anchor` line `docs-site`.
