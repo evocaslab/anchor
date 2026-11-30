@@ -6,6 +6,12 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 
 ## [Unreleased]
 
+### Changed
+
+- The package is named `evocaslab-anchor` (umbrella prefix before the repo goes public); `[lib] name = "anchor"`
+  keeps the import name. **Migration**: add `package = "evocaslab-anchor"` to the `anchor = { git = ... }` key,
+  move the tag pin and run `cargo update -p evocaslab-anchor`; code keeps `use anchor::...`.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added
