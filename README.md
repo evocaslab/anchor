@@ -1,8 +1,15 @@
 # anchor
 
-PostgreSQL and sqlx basics for Rust services: connection pool, URL handling, migrations, a version-based schema
-check, a readiness probe and throwaway test databases. It has no schema, queries or error mapping of its own, so any
-sqlx service can use it. Part of [evocaslab](https://github.com/evocaslab); rules for its shared libraries: HQ
+anchor is a Rust library with the PostgreSQL and sqlx basics for Rust services that use sqlx.
+
+- **What.** A connection pool, URL handling, migrations, a version-based schema check, a readiness probe and
+  throwaway test databases.
+- **Why.** It has no schema, queries or error mapping of its own, so any sqlx service can use it. The schema check
+  compares versions, not counts, so a database ahead of the binary (rolling deploy) passes.
+- **How.** Add `anchor` as a git dependency pinned to a tag, with `package = "evocaslab-anchor"` (see
+  [Install](#install)), then call `anchor::connect` and `anchor::check_schema`.
+
+Part of [evocaslab](https://github.com/evocaslab); rules for its shared libraries: HQ
 [shared-libraries](https://github.com/evocaslab/hq/blob/main/practices/shared-libraries.md). Docs site:
 `docs/site/`, served at `https://docs.evocaslab.com/anchor/` once Pages is enabled (the workflow waits in
 `.github/workflow-drafts/pages.yml` until then).
