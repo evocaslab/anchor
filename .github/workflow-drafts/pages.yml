@@ -1,5 +1,5 @@
 # Draft: GitHub runs workflows only from .github/workflows/. Move this file there once Pages is enabled for the repo
-# (the settings below; backlog B-261130-docs-site), else every push to main fails the deploy. The docs site:
+# (the settings below; GitHub issue evocaslab/anchor#16), else every push to main fails the deploy. The docs site:
 # docs/site/ (overview page and llms.txt) deployed to GitHub Pages on every push to main. It is served at
 # https://docs.evocaslab.com/anchor/ through the org site's custom domain; never link the github.io URL (HQ
 # practices/public-repo-standard.md, docs site).
