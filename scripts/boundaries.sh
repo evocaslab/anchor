@@ -4,7 +4,7 @@
 # Usage: scripts/boundaries.sh
 #
 #   layers   error knows no other module; pool knows only error; migrations never uses pool or testing
-#   queries  only src/migrations.rs runs sqlx queries
+#   queries  only src/migrations.rs and src/jobs.rs run sqlx queries
 #   testing  the test helpers sit behind the `testing` feature, off by default
 #
 # One line per problem, then exit 1; prints "ok: ..." and exits 0 when clean. Run by `dossier check` (boundaries in
@@ -36,9 +36,9 @@ forbid migrations.rs pool testing
 
 for file in src/*.rs; do
     name="${file#src/}"
-    [[ "${name}" = "migrations.rs" ]] && continue
+    [[ "${name}" = "migrations.rs" || "${name}" = "jobs.rs" ]] && continue
     if code "${name}" | grep -q 'sqlx::query'; then
-        echo "queries: src/${name} runs sqlx queries; only src/migrations.rs may"
+        echo "queries: src/${name} runs sqlx queries; only src/migrations.rs and src/jobs.rs may"
         problems=$((problems + 1))
     fi
 done
@@ -56,4 +56,4 @@ if [[ "${problems}" -gt 0 ]]; then
     echo "${problems} boundary problem(s)" >&2
     exit 1
 fi
-echo "ok: modules depend only downwards, only migrations runs queries, testing is an off-by-default feature"
+echo "ok: modules depend only downwards, only migrations and jobs run queries, testing is an off-by-default feature"
