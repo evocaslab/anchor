@@ -181,6 +181,13 @@ repos:
         files: \.(rs|toml)$|^Cargo\.lock$
         pass_filenames: false
         stages: [pre-push]
+    -   id: cargo-shear
+        name: cargo shear
+        entry: cargo shear --deny-warnings
+        language: system
+        files: \.(rs|toml)$|^Cargo\.lock$
+        pass_filenames: false
+        stages: [pre-push]
     -   id: cargo-deny
         name: cargo deny
         entry: cargo deny check

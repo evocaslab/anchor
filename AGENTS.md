@@ -48,7 +48,8 @@ This file holds only what is specific to this repo; it wins where the two differ
 - Checks run in their strictest mode. The crate (`src/`, `tests/*.rs`, `examples/`) is checked by the cargo hooks of
   `.pre-commit-config.yaml` and the gate (`scripts/quality/gate-extra.sh`): `cargo fmt --all --check`,
   `cargo clippy --all-targets --all-features --locked -- -D warnings`, `cargo doc` with `-D warnings`,
-  `cargo test --all-features --locked` (against a throwaway PostgreSQL) and `cargo deny check`. The repo scripts
+  `cargo test --all-features --locked` (against a throwaway PostgreSQL), `cargo shear --deny-warnings` (unused
+  dependencies) and `cargo deny check`. The repo scripts
   (`scripts/`, `tests/*.py`) keep the Python tooling (ruff `ALL`, basedpyright `all` + `failOnWarnings`, pytest strict
   options, shellcheck `enable=all`). Fix, don't silence: fix the code, then make the types stricter, then restructure;
   only then suppress one line with a rule code and a reason, or turn a rule off in config with a commented reason.
