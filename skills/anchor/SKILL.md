@@ -7,8 +7,8 @@ compatibility: anchor 0.1 (git tag v0.1.0), sqlx 0.9, Rust 1.94 or newer
 
 # anchor
 
-anchor is a small Rust library: the PostgreSQL and sqlx basics a service needs. It has no schema and no queries; the
-service owns its migrations and SQL. The README ("Use", "Test databases", "Words") and the crate docs are the reference.
+anchor is a small Rust library: the PostgreSQL and sqlx basics a service needs. It applies no schema; the service
+owns its migrations and SQL. The README ("Use", "Test databases", "Words") and the crate docs are the reference.
 
 ## When to use
 
@@ -30,6 +30,8 @@ service owns its migrations and SQL. The README ("Use", "Test databases", "Words
    tells a duplicate row apart.
 6. Tests: `anchor::testing::admin_url_from_env("<YOUR_VAR>")`, then `TestDb::migrated(&admin, &MIGRATOR)` (or
    `TestDb::from_template` for speed); call `db.cleanup().await` at the end.
+7. Background jobs (feature `jobs`, newer than `v0.2.0`): follow the README "Job queue" section; copy `sql/jobs.sql`
+   into the service's migrations and make every handler idempotent.
 
 ## Rules
 

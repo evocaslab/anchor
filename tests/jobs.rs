@@ -1,0 +1,385 @@
+//! The job queue (feature `jobs`) against a real PostgreSQL; skips like `tests/database.rs` without
+//! `ANCHOR_TEST_DATABASE_URL`. A lease is moved into the past by SQL instead of waiting for it.
+
+#![cfg(feature = "jobs")]
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use anchor::DbError;
+use anchor::jobs::{self, AfterFailure, Backoff, Job, JobError};
+use anchor::testing::{TestDb, admin_url_from_env};
+use anchor::worker::{Handler, HandlerFuture, WorkerConfig, run_worker};
+use serde_json::json;
+use sqlx::PgPool;
+use tokio::sync::oneshot;
+
+const ENV: &str = "ANCHOR_TEST_DATABASE_URL";
+const LEASE: Duration = Duration::from_secs(60);
+const KINDS: &[&str] = &["noop"];
+
+/// A database with the queue's tables, or `None` after saying why the test does nothing.
+async fn queue() -> Option<TestDb> {
+    let Ok(url) = admin_url_from_env(ENV) else {
+        assert!(std::env::var_os("CI").is_none(), "{ENV} must be set in CI");
+        eprintln!("SKIPPED: {ENV} is not set, the database tests did nothing");
+        return None;
+    };
+    let db = TestDb::empty(&url).await.unwrap();
+    sqlx::raw_sql(jobs::SCHEMA_SQL)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    Some(db)
+}
+
+/// No delay between tries.
+fn at_once() -> Backoff {
+    Backoff {
+        draw: || 0.0,
+        ..Backoff::default()
+    }
+}
+
+async fn add(pool: &PgPool, max_attempts: i32) -> i64 {
+    jobs::enqueue(pool, "noop", &json!({}), max_attempts)
+        .await
+        .unwrap()
+}
+
+async fn claim(pool: &PgPool, worker: &str) -> Option<Job> {
+    jobs::claim(pool, worker, LEASE, KINDS).await.unwrap()
+}
+
+async fn state_of(pool: &PgPool, id: i64) -> (String, i32) {
+    sqlx::query_as("SELECT state, attempts FROM anchor_jobs WHERE id = $1")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn expire_lease(pool: &PgPool, id: i64) {
+    sqlx::query("UPDATE anchor_jobs SET leased_until = now() - interval '1 second' WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn wait_for_state(pool: &PgPool, id: i64, wanted: &str) {
+    let started = Instant::now();
+    while state_of(pool, id).await.0 != wanted {
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "job {id} never became {wanted}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_workers_never_run_one_job() {
+    let Some(db) = queue().await else { return };
+    let mut queued = HashSet::new();
+    for _ in 0..40 {
+        queued.insert(add(&db.pool, 5).await);
+    }
+    let tasks: Vec<_> = (0..4)
+        .map(|n| {
+            let pool = db.pool.clone();
+            tokio::spawn(async move {
+                let mut got = Vec::new();
+                while let Some(job) = claim(&pool, &format!("w{n}")).await {
+                    got.push(job.id);
+                }
+                got
+            })
+        })
+        .collect();
+    let mut seen = HashSet::new();
+    for task in tasks {
+        for id in task.await.unwrap() {
+            assert!(seen.insert(id), "job {id} was claimed twice");
+        }
+    }
+    assert_eq!(seen, queued);
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_expired_lease_hands_the_job_over() {
+    let Some(db) = queue().await else { return };
+    let id = add(&db.pool, 5).await;
+    let first = claim(&db.pool, "w1").await.unwrap();
+    assert_eq!((first.id, first.attempts), (id, 1));
+    assert!(claim(&db.pool, "w2").await.is_none(), "the lease holds");
+
+    expire_lease(&db.pool, id).await;
+    let second = claim(&db.pool, "w2").await.unwrap();
+    assert_eq!((second.id, second.attempts), (id, 2));
+
+    // The revived first worker can neither renew, complete, fail nor release.
+    assert!(!jobs::extend(&db.pool, id, "w1", LEASE).await.unwrap());
+    assert!(!jobs::complete(&db.pool, id, "w1").await.unwrap());
+    let late = JobError::Transient("late".into());
+    assert_eq!(
+        jobs::fail(&db.pool, &first, "w1", &late, &at_once())
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(!jobs::release(&db.pool, id, "w1").await.unwrap());
+
+    assert!(jobs::extend(&db.pool, id, "w2", LEASE).await.unwrap());
+    assert!(jobs::complete(&db.pool, id, "w2").await.unwrap());
+    assert_eq!(state_of(&db.pool, id).await.0, "done");
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_last_failure_makes_the_job_dead_and_retry_brings_it_back() {
+    let Some(db) = queue().await else { return };
+    let id = add(&db.pool, 3).await;
+    let boom = JobError::Transient("boom\0".into());
+    for attempt in 1..=3 {
+        let job = claim(&db.pool, "w1").await.unwrap();
+        assert_eq!(job.attempts, attempt);
+        let after = jobs::fail(&db.pool, &job, "w1", &boom, &at_once())
+            .await
+            .unwrap();
+        let expected = if attempt < 3 {
+            AfterFailure::Retry
+        } else {
+            AfterFailure::Dead
+        };
+        assert_eq!(after, Some(expected));
+    }
+    assert!(claim(&db.pool, "w1").await.is_none());
+
+    let dead = jobs::list_dead(&db.pool, 10).await.unwrap();
+    assert_eq!(dead.len(), 1);
+    assert_eq!((dead[0].id, dead[0].attempts), (id, 3));
+    assert_eq!(dead[0].last_error.as_deref(), Some("boom"));
+    assert!(dead[0].finished_at.as_deref().unwrap().ends_with('Z'));
+
+    assert!(jobs::retry(&db.pool, id).await.unwrap());
+    assert!(!jobs::retry(&db.pool, id).await.unwrap(), "no longer dead");
+    assert_eq!(jobs::list_dead(&db.pool, 10).await.unwrap(), []);
+    assert_eq!(claim(&db.pool, "w1").await.unwrap().attempts, 1);
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_failure_waits_for_its_backoff_and_a_permanent_one_gives_up_at_once() {
+    let Some(db) = queue().await else { return };
+    let later = add(&db.pool, 5).await;
+    let job = claim(&db.pool, "w1").await.unwrap();
+    let slow = Backoff {
+        draw: || 1.0,
+        ..Backoff::default()
+    };
+    let blip = JobError::Transient("blip".into());
+    jobs::fail(&db.pool, &job, "w1", &blip, &slow)
+        .await
+        .unwrap();
+    assert_eq!(state_of(&db.pool, later).await, ("queued".to_owned(), 1));
+    assert!(claim(&db.pool, "w1").await.is_none(), "not due for 5 s");
+
+    let broken = add(&db.pool, 5).await;
+    let job = claim(&db.pool, "w1").await.unwrap();
+    let never = JobError::Permanent("bad payload".into());
+    let after = jobs::fail(&db.pool, &job, "w1", &never, &at_once())
+        .await
+        .unwrap();
+    assert_eq!(after, Some(AfterFailure::Dead));
+    assert_eq!(state_of(&db.pool, broken).await, ("dead".to_owned(), 1));
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn expiry_on_the_last_attempt_makes_the_job_dead() {
+    let Some(db) = queue().await else { return };
+    let id = add(&db.pool, 1).await;
+    claim(&db.pool, "w1").await.unwrap();
+    expire_lease(&db.pool, id).await;
+    assert!(claim(&db.pool, "w2").await.is_none());
+    assert_eq!(state_of(&db.pool, id).await.0, "dead");
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn release_does_not_count_and_other_kinds_are_left_alone() {
+    let Some(db) = queue().await else { return };
+    let other = jobs::enqueue(&db.pool, "other", &json!({}), 5)
+        .await
+        .unwrap();
+    assert!(claim(&db.pool, "w1").await.is_none());
+    assert_eq!(state_of(&db.pool, other).await, ("queued".to_owned(), 0));
+
+    let id = add(&db.pool, 5).await;
+    claim(&db.pool, "w1").await.unwrap();
+    assert!(jobs::release(&db.pool, id, "w1").await.unwrap());
+    assert_eq!(state_of(&db.pool, id).await, ("queued".to_owned(), 0));
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_job_enqueued_in_a_transaction_exists_only_after_commit() {
+    let Some(db) = queue().await else { return };
+    let mut tx = anchor::begin(&db.pool).await.unwrap();
+    jobs::enqueue_in(&mut tx, "noop", &json!({ "n": 1 }), 5)
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+    assert!(claim(&db.pool, "w1").await.is_none());
+
+    let mut tx = anchor::begin(&db.pool).await.unwrap();
+    jobs::enqueue_in(&mut tx, "noop", &json!({ "n": 2 }), 5)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        claim(&db.pool, "w1").await.unwrap().payload,
+        json!({ "n": 2 })
+    );
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn prune_removes_old_done_jobs_only_and_heartbeats_tell_who_is_alive() {
+    let Some(db) = queue().await else { return };
+    let done = add(&db.pool, 5).await;
+    claim(&db.pool, "w1").await.unwrap();
+    jobs::complete(&db.pool, done, "w1").await.unwrap();
+    let waiting = add(&db.pool, 5).await;
+    assert_eq!(jobs::prune(&db.pool, 7).await.unwrap(), 0, "too young");
+    sqlx::query("UPDATE anchor_jobs SET finished_at = now() - interval '8 days'")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(jobs::prune(&db.pool, 7).await.unwrap(), 1);
+    assert_eq!(state_of(&db.pool, waiting).await.0, "queued");
+
+    let age = Duration::from_secs(30);
+    assert!(!jobs::worker_alive(&db.pool, age).await.unwrap());
+    jobs::heartbeat(&db.pool, "w1").await.unwrap();
+    jobs::heartbeat(&db.pool, "w1").await.unwrap();
+    assert!(jobs::worker_alive(&db.pool, age).await.unwrap());
+    jobs::forget_worker(&db.pool, "w1").await.unwrap();
+    assert!(!jobs::worker_alive(&db.pool, age).await.unwrap());
+    db.cleanup().await.unwrap();
+}
+
+/// Counts its runs and takes `work` for each.
+struct Slow {
+    work: Duration,
+    runs: Arc<AtomicU32>,
+}
+
+impl Handler for Slow {
+    fn kind(&self) -> &'static str {
+        "noop"
+    }
+
+    fn run<'a>(&'a self, _pool: &'a PgPool, _job: &'a Job) -> HandlerFuture<'a> {
+        Box::pin(async move {
+            self.runs.fetch_add(1, Ordering::SeqCst);
+            tokio::time::sleep(self.work).await;
+            Ok(())
+        })
+    }
+}
+
+type Running = tokio::task::JoinHandle<Result<(), DbError>>;
+
+fn start(pool: &PgPool, config: WorkerConfig, work: Duration) -> (oneshot::Sender<()>, Running) {
+    let (stop, stopped) = oneshot::channel::<()>();
+    let pool = pool.clone();
+    // Spawned: the worker's future must be `Send`.
+    let task = tokio::spawn(async move {
+        let handlers: Vec<Box<dyn Handler>> = vec![Box::new(Slow {
+            work,
+            runs: Arc::default(),
+        })];
+        run_worker(&pool, &handlers, &config, async {
+            let _ = stopped.await;
+        })
+        .await
+    });
+    (stop, task)
+}
+
+fn quick(worker: &str) -> WorkerConfig {
+    WorkerConfig {
+        poll: Duration::from_millis(20),
+        beat: Duration::from_millis(50),
+        ..WorkerConfig::new(worker)
+    }
+}
+
+#[tokio::test]
+async fn the_worker_renews_the_lease_of_a_long_job_and_completes_it() {
+    let Some(db) = queue().await else { return };
+    let id = add(&db.pool, 5).await;
+    let config = WorkerConfig {
+        lease: Duration::from_millis(600),
+        ..quick("w1")
+    };
+    let (stop, task) = start(&db.pool, config, Duration::from_millis(1500));
+    wait_for_state(&db.pool, id, "running").await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(claim(&db.pool, "w2").await.is_none(), "renewed past 600 ms");
+    wait_for_state(&db.pool, id, "done").await;
+    assert_eq!(state_of(&db.pool, id).await.1, 1);
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+    assert!(
+        !jobs::worker_alive(&db.pool, Duration::from_secs(30))
+            .await
+            .unwrap(),
+        "a stopped worker removes its heartbeat"
+    );
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_stop_releases_a_job_that_outlasts_the_grace_period() {
+    let Some(db) = queue().await else { return };
+    let id = add(&db.pool, 5).await;
+    let config = WorkerConfig {
+        grace: Duration::from_millis(100),
+        ..quick("w1")
+    };
+    let (stop, task) = start(&db.pool, config, Duration::from_secs(60));
+    wait_for_state(&db.pool, id, "running").await;
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+    assert_eq!(state_of(&db.pool, id).await, ("queued".to_owned(), 0));
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_worker_without_handlers_or_with_a_zero_period_is_refused() {
+    let pool = anchor::connect_lazy(
+        "postgres://u:p@127.0.0.1:1/none",
+        &anchor::PoolConfig::new(1, Duration::from_secs(1)),
+    )
+    .unwrap();
+    let none: Vec<Box<dyn Handler>> = Vec::new();
+    let refused = run_worker(&pool, &none, &quick("w1"), async {}).await;
+    assert!(matches!(refused, Err(DbError::Config(_))));
+
+    let handlers: Vec<Box<dyn Handler>> = vec![Box::new(Slow {
+        work: Duration::ZERO,
+        runs: Arc::default(),
+    })];
+    let config = WorkerConfig {
+        lease: Duration::ZERO,
+        ..quick("w1")
+    };
+    let refused = run_worker(&pool, &handlers, &config, async {}).await;
+    assert!(matches!(refused, Err(DbError::Config(_))));
+}
