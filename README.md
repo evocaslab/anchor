@@ -2,9 +2,9 @@
 
 anchor is a Rust library with the PostgreSQL and sqlx basics for Rust services that use sqlx.
 
-- **What.** A connection pool, URL handling, migrations, a version-based schema check, a readiness probe and
-  throwaway test databases.
-- **Why.** It has no schema, queries or error mapping of its own, so any sqlx service can use it. The schema check
+- **What.** A connection pool, URL handling, migrations, a version-based schema check, a readiness probe, throwaway
+  test databases and an optional [job queue](#job-queue) (feature `jobs`).
+- **Why.** It applies no schema and maps no errors of its own, so any sqlx service can use it. The schema check
   compares versions, not counts, so a database ahead of the binary (rolling deploy) passes.
 - **How.** Add `anchor` as a git dependency pinned to a tag, with `package = "evocaslab-anchor"` (see
   [Install](#install)), then call `anchor::connect` and `anchor::check_schema`.
@@ -43,6 +43,8 @@ anchor pulls sqlx 0.9 with `postgres`, `migrate`, `runtime-tokio` and `tls-rustl
 | `migrations` | `migrate`, `head_version`, `check_schema` -> `SchemaError::{Missing, Dirty, Behind, Gap, Db}`, `compare_versions` (pure), `is_up(pool, timeout)` |
 | `error` | `DbError` (`Sqlx`, `Migrate`, `Config`), `begin(pool)`, `DbError::is_unique_violation(constraint)` |
 | `testing` (feature) | `TestDb::{from_template, migrated, empty}` + `cleanup()`, `admin_url_from_env(var)` |
+| `jobs` (feature) | `enqueue`, `enqueue_in`, `claim`, `extend`, `complete`, `fail`, `release`, `heartbeat`, `worker_alive`, `prune`, `list_dead`, `retry`, `Backoff`, `SCHEMA_SQL` |
+| `worker` (feature `jobs`) | `run_worker(pool, handlers, config, stop)`, `trait Handler`, `WorkerConfig` |
 
 URLs: `postgresql://`, `postgres://` and the Python forms `postgresql+psycopg://` (any `+driver`) are accepted, anything
 else is an error. Every connection sets the session `TimeZone` to `UTC`.
@@ -87,6 +89,43 @@ db.cleanup().await?; // also best effort in Drop, for a test that panics
 The server is retried for twenty seconds (40 x 500 ms) for a container that is still starting.
 `scripts/quality/with-postgres.sh` shows how a repo starts a throwaway server for its gate.
 
+### Job queue
+
+A queue in the service's own PostgreSQL (feature `jobs`, in the release after `v0.2.0`; HQ
+[jobs-and-integrations](https://github.com/evocaslab/hq/blob/main/practices/jobs-and-integrations.md)).
+
+1. Add `features = ["jobs"]` to the dependency.
+2. Copy [`sql/jobs.sql`](sql/jobs.sql) into a new migration of your own (anchor applies nothing) and grant your
+   runtime role access to `anchor_jobs` and `anchor_worker_heartbeats` there.
+3. Enqueue, in the same transaction as the change that needs the job, and run a worker:
+
+```rust,ignore
+use anchor::jobs::{self, Job, JobError};
+use anchor::worker::{Handler, HandlerFuture, WorkerConfig, run_worker};
+
+struct SendReport;
+
+impl Handler for SendReport {
+    fn kind(&self) -> &'static str { "send_report" }
+
+    fn run<'a>(&'a self, pool: &'a sqlx::PgPool, job: &'a Job) -> HandlerFuture<'a> {
+        // Idempotent: a job can run twice. Transient errors are retried, permanent ones are not.
+        Box::pin(async move { send(pool, &job.payload).await.map_err(|e| JobError::Transient(e.to_string())) })
+    }
+}
+
+jobs::enqueue_in(&mut tx, "send_report", &serde_json::json!({ "report_id": 7 }), jobs::DEFAULT_MAX_ATTEMPTS).await?;
+
+let handlers: [Box<dyn Handler>; 1] = [Box::new(SendReport)];
+run_worker(&pool, &handlers, &WorkerConfig::new("worker-1"), shutdown_signal()).await?;
+```
+
+- A failed try waits a random time up to 5 s, doubling to at most 1 h (`Backoff`); after `max_attempts`, or at once
+  for `JobError::Permanent`, the job is `dead`. See it with `list_dead`, put it back with `retry`.
+- Call `prune(&pool, days)` from your own schedule to delete old finished jobs and stale heartbeats.
+- Put ids in the payload, not personal data or secrets.
+- Not included: cron scheduling, a dead-job screen, a dedupe key.
+
 ## Words
 
 One word can mean two things: what the library means, and what its callers (teleporto, optiomni and others) mean.
@@ -95,11 +134,15 @@ anchor owns the first; each caller maps it to its own language
 
 | Word | Inside anchor | In the callers |
 | --- | --- | --- |
-| schema | the set of migration versions applied to the database (`check_schema` compares versions only) | tables, columns and queries: owned by the caller, anchor has none |
+| schema | the set of migration versions applied to the database (`check_schema` compares versions only) | tables, columns and queries: owned by the caller; anchor only offers the job queue's template |
 | migration | an embedded `sqlx` version number, applied or not; down migrations are ignored | the SQL files and their meaning |
 | error | `DbError` / `SchemaError`: what went wrong with the database or config | mapped to the caller's own error type and HTTP or CLI answer |
 | ready | `is_up`: the server answers within a limit | the service's readiness route, which may add its own checks |
 | test database | a throwaway database (`TestDb`, feature `testing`) | a fixture; the caller decides what to seed |
+| job | a row of `anchor_jobs`: a kind and a JSON payload to run at least once | a task of the product (a report, a mail); the caller names the kinds |
+| lease | the time a claim holds a job before another worker may take it | not a lock on the caller's own rows |
+| dead | a job that gets no more tries until `retry` | what the caller alerts on or shows to a person |
+| worker | one `run_worker` loop with its own id | a process or task the caller starts and stops |
 
 ## Migrating from each repo's copy
 

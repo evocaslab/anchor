@@ -21,16 +21,22 @@ name = "anchor"
 default = []
 # `testing`: throwaway test databases (`anchor::testing::TestDb`); dev use only, adds nothing to a production build.
 testing = []
+# `jobs`: the job queue (`anchor::jobs`, `anchor::worker`); pulls serde_json (payloads), tracing (the worker's log),
+# sqlx's `json` and tokio's `macros`.
+jobs = ["dep:serde_json", "dep:tracing", "sqlx/json", "tokio/macros"]
 
 [dependencies]
+serde_json = { version = "1", optional = true }
 sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate"] }
 thiserror = "2.0.18"
 tokio = { version = "1", default-features = false, features = ["time", "rt"] }
+tracing = { version = "0.1", optional = true }
 
 [dev-dependencies]
-anchor = { path = ".", package = "evocaslab-anchor", features = ["testing"] }
+anchor = { path = ".", package = "evocaslab-anchor", features = ["jobs", "testing"] }
+serde_json = "1"
 sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 # Property tests of the pure functions (tests/properties.rs); dev only, never reaches a consumer.
 proptest = "1"
 

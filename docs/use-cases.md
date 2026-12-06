@@ -16,9 +16,14 @@ that links it.
 | service | tell a duplicate row from other database errors | I can answer "already exists" instead of a server error | `DbError::is_unique_violation(constraint)` |
 | test suite | get a fresh, migrated database per test and drop it afterwards | tests run in parallel without sharing state | `TestDb::migrated`, `TestDb::from_template` (feature `testing`) |
 | test suite | name my own environment variable for the admin URL | no service name is baked into the library | `admin_url_from_env(var)` |
+| service | run slow or failing work later, once the change that asks for it is committed | a request never waits for an external system | `jobs::enqueue_in` (feature `jobs`) |
+| worker process | run jobs with retries and finish cleanly on a deploy | a crash or a restart loses no job | `worker::run_worker` |
+| operator tool | see the jobs that gave up and run one again | a failure is fixed without editing rows by hand | `jobs::list_dead`, `jobs::retry` |
 
 ## Not covered
 
-- No schema, queries or repositories: the consumer owns its tables and SQL.
+- No schema of the product, queries or repositories: the consumer owns its tables and SQL, including the copy of the
+  job queue's template.
+- No cron scheduler and no screen for dead jobs.
 - No other databases than PostgreSQL, and no other migration tool than sqlx (an Alembic check stays in the caller).
 - No mapping to HTTP or CLI errors: the caller maps `DbError` and `SchemaError` to its own error type.
