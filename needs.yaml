@@ -8,7 +8,7 @@ needs:
      check: command, fix: install git}
   - {kind: tool, name: uv, pinned_by: "pyproject.toml#tool.uv.required-version", contexts: [develop, test, ci],
      level: required, why: "runs the Python tools, helper scripts and the hooks", check: command,
-     fix: "curl -LsSf https://astral.sh/uv/install.sh | sh"}  # bulwark:ignore agent-pipe-to-shell install hint text, never run by a script
+     fix: "curl -LsSf https://astral.sh/uv/install.sh | sh"}  # ommascan:ignore agent-pipe-to-shell install hint text, never run by a script
   - {kind: tool, name: python, pinned_by: .python-version, contexts: [develop, test, ci], level: required,
      why: "the interpreter uv installs for the gate scripts", check: command, fix: installed by uv sync}
   - {kind: tool, name: just, min: "1.40", contexts: [develop, test, ci, release], level: required,
