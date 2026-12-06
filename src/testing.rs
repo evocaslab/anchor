@@ -126,7 +126,8 @@ const DROP_DELAY: Duration = Duration::from_millis(100);
 /// Hard cap for the whole drop in [`Drop`], connect and statement together.
 const DROP_BUDGET: Duration = Duration::from_secs(5);
 
-async fn admin_connection(
+/// One connection to the server's maintenance database, where `CREATE DATABASE` and `DROP DATABASE` run.
+async fn maintenance_connection(
     admin_url: &str,
     attempts: u32,
     delay: Duration,
@@ -147,7 +148,7 @@ async fn run_admin_with(
     attempts: u32,
     delay: Duration,
 ) -> Result<(), TestDbError> {
-    let mut admin = admin_connection(admin_url, attempts, delay).await?;
+    let mut admin = maintenance_connection(admin_url, attempts, delay).await?;
     sqlx::raw_sql(sqlx::AssertSqlSafe(statement))
         .execute(&mut admin)
         .await?;
