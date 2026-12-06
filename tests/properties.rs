@@ -1,13 +1,45 @@
 //! Property tests of the public pure functions: they complement the examples in `tests/practices.rs`, which pin
 //! known cases; these search for the inputs nobody thought of ([HQ tdd](https://github.com/evocaslab/hq/blob/main/practices/tdd.md#property-based-tests)).
 
+use std::time::Duration;
+
 use anchor::SchemaError;
+use anchor::jobs::{backoff_ceiling, full_jitter, random_unit};
 use anchor::migrations::compare_versions;
 use anchor::pool::normalize_url;
 use anchor::testing::{quote_ident, with_database};
 use proptest::prelude::*;
 
 proptest! {
+    /// The ceiling never passes the cap, never shrinks with another attempt, and starts at the base (or the cap).
+    #[test]
+    fn a_backoff_ceiling_grows_up_to_its_cap(
+        attempts in any::<i32>(),
+        base in any::<u32>(),
+        cap in any::<u32>(),
+    ) {
+        let (base, cap) = (Duration::from_millis(base.into()), Duration::from_millis(cap.into()));
+        let ceiling = backoff_ceiling(attempts, base, cap);
+        prop_assert!(ceiling <= cap);
+        prop_assert!(ceiling >= base.min(cap));
+        prop_assert!(backoff_ceiling(attempts.saturating_add(1), base, cap) >= ceiling);
+        prop_assert_eq!(backoff_ceiling(1, base, cap), base.min(cap));
+    }
+
+    /// Jitter never panics and never exceeds the ceiling, whatever the draw.
+    #[test]
+    fn jitter_stays_within_the_ceiling(secs in any::<u64>(), unit in any::<f64>()) {
+        let ceiling = Duration::from_secs(secs);
+        prop_assert!(full_jitter(ceiling, unit) <= ceiling);
+    }
+
+    /// The built-in draw is a share: from 0, below 1.
+    #[test]
+    fn the_random_draw_is_a_share(_case in any::<u8>()) {
+        let unit = random_unit();
+        prop_assert!((0.0..1.0).contains(&unit));
+    }
+
     /// The parser never panics, and what it accepts is a PostgreSQL URL without a `+driver` suffix.
     #[test]
     fn normalize_url_never_panics_and_only_returns_postgres_urls(input in ".*") {
