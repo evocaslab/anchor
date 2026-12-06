@@ -1,0 +1,9 @@
+# anchor's path from commit to a release tag as an Atlas model (HQ practices/dev-flow.md). Hand-written until the
+# generator of B-261206-dev-flow-model-generator exists.
+format: atlas/0
+workspace: dev-flow
+title: "anchor dev flow: tiers and release gate"
+sources:
+  - {repo: evocaslab/anchor, path: ., model: docs/architecture/dev-flow/}
+imports: []
+exports: []
