@@ -11,10 +11,8 @@ permissions: {}
 
 jobs:
   release:
-    # Same runner choice as check.yml: GitHub-hosted (free for a public repo) unless the repo variable RUNNER names
-    # self-hosted labels. Keep RUNNER unset while the repo is public: pull requests from forks must never reach a
-    # self-hosted runner (HQ practices/github-actions-runners.md).
-    runs-on: ${{ vars.RUNNER && fromJSON(vars.RUNNER) || 'ubuntu-latest' }}
+    # Same runner as check.yml: GitHub-hosted only.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
