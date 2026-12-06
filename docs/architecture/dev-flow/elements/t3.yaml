@@ -1,0 +1,6 @@
+id: t3
+kind: component
+name: "T3 train on main"
+tags: [tier, final]
+lane: Main
+description: "GitHub Actions check.yml on main and pull requests: the same just q-check on a hosted runner."
