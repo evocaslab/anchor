@@ -36,7 +36,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
         with:
-          tool: just,cargo-deny
+          tool: just,cargo-deny,cargo-shear
       - name: Install the script tooling
         run: uv sync --all-groups --locked
       - name: Run the gate

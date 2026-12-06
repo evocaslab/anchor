@@ -128,9 +128,9 @@ A fix needed in the library is a branch here and a new patch release, never a `[
 ## Develop
 
 ```bash
-just setup-all   # tools, hooks (needs rustup; cargo-deny, cargo-semver-checks via `cargo install --locked`)
+just setup-all   # tools, hooks (needs rustup; cargo-deny, -shear, -semver-checks via `cargo install --locked`)
 just q-fast      # edit loop
-just q-check     # full gate: fmt, clippy -D warnings, doc, tests, cargo-deny, script checks
+just q-check     # full gate: fmt, clippy -D warnings, doc, tests, cargo-shear, cargo-deny, script checks
 just release 0.2.0        # on a clean main with a green gate: tag v0.2.0 (add `push` to push it)
 ```
 
@@ -171,6 +171,7 @@ Generated from `needs.yaml` (`scripts/needs.py render`).
 | `prek` (tool) | develop, ci | required | runs the gate hooks (.pre-commit-config.yaml) |
 | `cargo` (tool) | develop, test, ci, release | required | builds, lints and tests the crate |
 | `cargo-deny` (tool) | develop, ci | required | the gate checks advisories, licenses and sources (cargo deny check) |
+| `cargo-shear` (tool) | develop, ci | required | the gate fails on an unused dependency (cargo shear) |
 | `cargo-semver-checks` (tool) | develop, release | optional | catches an accidental API break against the last tag |
 | `node` (tool) | develop | optional | the markdownlint hook runs on Node |
 | `gh` (tool) | develop, release | required | pull requests and issues and registry clones |
