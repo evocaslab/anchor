@@ -138,13 +138,24 @@ fn only_pool_builds_connection_options_and_forces_utc() {
 }
 
 #[test]
-fn only_migrations_runs_queries() {
+fn jobs_and_its_worker_are_a_feature() {
+    let lib = code_lines("lib.rs").join("\n");
+    for module in ["jobs", "worker"] {
+        assert!(
+            lib.contains(&format!("#[cfg(feature = \"jobs\")]\npub mod {module};")),
+            "`{module}` must be gated by the feature `jobs`"
+        );
+    }
+}
+
+#[test]
+fn only_migrations_and_jobs_run_queries() {
     for name in source_files() {
         let queries = code_lines(&name)
             .iter()
             .filter(|l| l.contains("sqlx::query"))
             .count();
-        if name != "migrations.rs" {
+        if name != "migrations.rs" && name != "jobs.rs" {
             assert_eq!(queries, 0, "src/{name} runs {queries} queries of its own");
         }
     }
@@ -153,13 +164,20 @@ fn only_migrations_runs_queries() {
 #[test]
 fn modules_depend_only_downwards() {
     // error and pool know nothing above them; migrations never knows the test helpers.
-    let forbidden: [(&str, &[&str]); 4] = [
+    let forbidden: [(&str, &[&str]); 6] = [
         (
             "error.rs",
-            &["crate::pool", "crate::migrations", "crate::testing"],
+            &[
+                "crate::pool",
+                "crate::migrations",
+                "crate::testing",
+                "crate::jobs",
+            ],
         ),
         ("pool.rs", &["crate::migrations", "crate::testing"]),
         ("migrations.rs", &["crate::testing", "crate::pool"]),
+        ("jobs.rs", &["crate::testing", "crate::worker"]),
+        ("worker.rs", &["crate::testing"]),
         ("lib.rs", &[]),
     ];
     for (name, modules) in forbidden {

@@ -14,8 +14,8 @@
 <main>
 <h1>anchor</h1>
 <p>PostgreSQL and sqlx basics for Rust services: connection pool, URL handling, migrations, a version-based schema
-check, a readiness probe and throwaway test databases. It has no schema, queries or error mapping of its own, so any
-sqlx service can use it.</p>
+check, a readiness probe, throwaway test databases and an optional job queue. It applies no schema and maps no errors
+of its own, so any sqlx service can use it.</p>
 <p class="small">A Rust library, version 0.x: a minor version may break; every break has a Migration line in the
 changelog.</p>
 
@@ -42,6 +42,8 @@ optional session timeouts.</li>
 <li><code>error</code>: <code>DbError</code>, <code>begin</code>, unique-violation check.</li>
 <li><code>testing</code> (feature): <code>TestDb</code>, a throwaway database per test, from a template or
 migrated.</li>
+<li><code>jobs</code>, <code>worker</code> (feature <code>jobs</code>): a job queue with leases, backoff and dead
+jobs; you copy its tables from <code>sql/jobs.sql</code> into your migrations.</li>
 </ul>
 
 <h2>API docs</h2>

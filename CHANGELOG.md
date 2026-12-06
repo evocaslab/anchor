@@ -6,6 +6,12 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 
 ## [Unreleased]
 
+### Added
+
+- Feature `jobs`: a job queue in PostgreSQL (`anchor::jobs`, `anchor::worker`) with leases, heartbeats, backoff with
+  full jitter and a cap, dead jobs, `list_dead`, `retry` and `prune`. Copy `sql/jobs.sql` into your own migrations;
+  anchor applies nothing. Off by default, so nothing changes for a consumer that does not enable it.
+
 ### Changed
 
 - The package is named `evocaslab-anchor` (umbrella prefix before the repo goes public); `[lib] name = "anchor"`

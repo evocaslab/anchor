@@ -1,10 +1,11 @@
 # Architecture
 
-Reviewed against the code on 2026-11-26.
+Reviewed against the code on 2026-12-06.
 
 `anchor` is a Rust library, not a service: the Postgres and sqlx basics every evocaslab service needs (the pool, the
-database URL, the error type, applying migrations and checking the schema version, throwaway test databases). It has no
-schema, no queries of its own and no runnable unit; a consumer service links it and owns its migrations. Rules:
+database URL, the error type, applying migrations and checking the schema version, throwaway test databases, and an
+optional job queue). It applies no schema and has no runnable unit; a consumer service links it and owns its
+migrations. Rules:
 [HQ architecture-diagrams](https://github.com/evocaslab/hq/blob/main/practices/architecture-diagrams.md).
 
 Colours repeat what the shapes already say (person: stadium, service: box, store: cylinder, external: dashed outline),
@@ -35,8 +36,10 @@ and what the `testing` feature adds in tests: a throwaway database cloned from a
 ```mermaid
 flowchart TB
     accTitle: Containers of anchor
-    accDescr: In the consumer process the pool, migrations and error parts of anchor talk to the Postgres server. In tests the testing part creates a throwaway database from a migrated template on the same server.
+    accDescr: In the consumer process the pool, migrations and error parts of anchor talk to the Postgres server. With the jobs feature the worker loop runs the consumer's handlers and the jobs part reads and writes the job tables. In tests the testing part creates a throwaway database from a migrated template on the same server.
     subgraph proc["Consumer process"]
+        worker["worker loop [anchor::worker, feature jobs]"] -->|"claims, settles [calls]"| jobs["job queue [anchor::jobs, feature jobs]"]
+        jobs -->|"reads, writes job tables [sqlx]"| pg
         pool["pool [anchor::pool]"] -->|"opens connections [sqlx]"| pg[("Postgres server")]
         mig["migrations [anchor::migrations]"] -->|"uses [PgPool]"| pool
         err["error [anchor::error]"] -->|"wraps failures of [DbError]"| pool
@@ -46,7 +49,7 @@ flowchart TB
     pg -->|"holds [per test]"| scratch[("Throwaway database")]
     classDef service fill:#D9EAF3,stroke:#0072B2,stroke-width:2px,color:#1B1F24
     classDef store fill:#E0ECE0,stroke:#2E7D32,stroke-width:2px,color:#1B1F24
-    class pool,mig,err,tdb service
+    class pool,mig,err,tdb,jobs,worker service
     class pg,scratch store
 ```
 
@@ -55,8 +58,8 @@ context view.
 
 ## Codemap
 
-`src/lib.rs` declares the modules (`src/lib.rs:17-21`) and re-exports the common names; the module table is in its
-crate doc (`src/lib.rs:3-9`).
+`src/lib.rs` declares the modules (`src/lib.rs:20-28`) and re-exports the common names; the module table is in its
+crate doc (`src/lib.rs:3-10`).
 
 - `src/pool.rs`: `PoolConfig` (every knob explicit), `connect`, `connect_lazy`, `connect_options`, `normalize_url`.
   Owns the URL forms (a `+driver` suffix is dropped, a non-PostgreSQL scheme fails) and forces `TimeZone=UTC`. Must not
@@ -71,9 +74,17 @@ crate doc (`src/lib.rs:3-9`).
   `migrations`, never the reverse.
 - Feature `testing` (`Cargo.toml`): adds the `testing` module and nothing to a production build; the crate's own tests
   enable it through a dev-dependency on itself.
-- Tests: `tests/practices.rs` (pure logic, the practices the library promises), `tests/database.rs` (needs a server),
-  `tests/migrations/` (fixture migrations for those tests only).
-- Domain and schema view: none. anchor has no schema, so there is no ERD.
+- `src/jobs.rs` (feature `jobs`): the queue as plain functions (`enqueue`, `enqueue_in`, `claim`, `extend`,
+  `complete`, `fail`, `release`, heartbeats, `prune`, `list_dead`, `retry`), `Job`, `JobError`, `Backoff`. Knows no
+  handler; the database's `now()` is the only clock.
+- `src/worker.rs` (feature `jobs`): `run_worker`, `WorkerConfig`, `trait Handler`. Runs no query of its own; it calls
+  `jobs`.
+- `sql/jobs.sql`: the template of the queue's two tables (`anchor_jobs`, `anchor_worker_heartbeats`), exposed as
+  `jobs::SCHEMA_SQL`. The consumer copies it into its migrations and grants access there
+  ([D-261206](docs/decisions/D-261206-job-queue-tables.md)).
+- Tests: `tests/practices.rs` (pure logic, the practices the library promises), `tests/database.rs` and
+  `tests/jobs.rs` (need a server), `tests/migrations/` (fixture migrations for those tests only).
+- Domain and schema view: no ERD; the two job tables are unrelated to each other and are described in `sql/jobs.sql`.
 
 ## Flows
 
@@ -117,23 +128,44 @@ sequenceDiagram
 
 ## State machines
 
-None. No type in the source models a lifecycle; `TestDb` carries only a `dropped` flag.
+A job (column `state` of `anchor_jobs`, feature `jobs`). A claim counts an attempt; a release takes it back.
+
+```mermaid
+stateDiagram-v2
+    accTitle: Lifecycle of a job
+    accDescr: An enqueued job is queued. A claim makes it running. A running job becomes done on success, queued again after a transient failure with attempts left, after a release or after an expired lease is claimed, and dead after a permanent failure or the last attempt. Retry puts a dead job back to queued. Prune deletes old done jobs.
+    [*] --> queued: enqueue
+    queued --> running: claim
+    running --> running: lease expired, claim by another worker
+    running --> done: complete
+    running --> queued: fail (transient, attempts left)
+    running --> queued: release
+    running --> dead: fail (permanent or last attempt)
+    running --> dead: lease expired on the last attempt
+    dead --> queued: retry
+    done --> [*]: prune
+```
+
+Nothing else models a lifecycle; `TestDb` carries only a `dropped` flag.
 
 ## Invariants
 
 Each is enforced by a test where a tool can.
 
-- anchor owns no schema and no migrations: no `migrations/` directory at the crate root and no DDL in `src/`
-  (`tests/practices.rs`, `anchor_owns_no_schema`).
+- anchor applies no schema and ships no migrations: no `migrations/` directory at the crate root and no DDL in `src/`
+  (`tests/practices.rs`, `anchor_owns_no_schema`). Its one SQL file is the job queue's template, with every table
+  prefixed `anchor_` (`the_job_tables_are_a_prefixed_template_for_the_consumer`).
+- `jobs` and `worker` are feature-gated (`jobs_and_its_worker_are_a_feature`).
 - Every connection is forced to `TimeZone=UTC` (`tests/practices.rs`, `connections_are_forced_to_utc`).
 - A URL that is not PostgreSQL fails loudly (`a_url_that_is_not_postgres_fails_loudly`).
 - Every pool setting is explicit and the pinned defaults are tested (`a_pool_config_states_every_value`).
-- `testing` is feature-gated: `src/lib.rs:20-21` puts `pub mod testing` behind `cfg(feature = "testing")`, so a
+- `testing` is feature-gated: `src/lib.rs:25-26` puts `pub mod testing` behind `cfg(feature = "testing")`, so a
   production build carries none of it (`tests/architecture.rs`, `testing_is_a_feature_and_off_by_default`).
 - Only `src/pool.rs` builds connection options, and it sets `TimeZone=UTC` there, so every URL form and every
   `TestDb` connection gets it (`only_pool_builds_connection_options_and_forces_utc`).
-- Only `src/migrations.rs` runs queries (`only_migrations_runs_queries`); modules depend downwards only: `error`, then
-  `pool`, then `migrations`, then `testing` (`modules_depend_only_downwards`).
+- Only `src/migrations.rs` and `src/jobs.rs` run queries (`only_migrations_and_jobs_run_queries`); modules depend
+  downwards only: `error`, then `pool`, then `migrations`, then `testing`; `jobs` uses `error`, and `worker` sits above
+  `jobs` (`modules_depend_only_downwards`).
 - The page's pinned names are real: every `anchor::` tag in a diagram names a file in `src/`, every module is in the
   codemap, and a `[crate]` participant is the package `anchor`
   (`the_page_names_only_real_modules_and_all_of_them`, `the_crate_participants_name_the_package`).

@@ -75,6 +75,45 @@ fn anchor_owns_no_schema() {
     }
 }
 
+/// The one SQL file anchor ships is a template the consumer copies: only the queue's tables, all prefixed.
+#[test]
+fn the_job_tables_are_a_prefixed_template_for_the_consumer() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let files: Vec<_> = std::fs::read_dir(root.join("sql"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(files, ["jobs.sql"]);
+    let tables: Vec<&str> = anchor::jobs::SCHEMA_SQL
+        .lines()
+        .filter_map(|line| line.strip_prefix("CREATE TABLE "))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .collect();
+    assert_eq!(tables, ["anchor_jobs", "anchor_worker_heartbeats"]);
+}
+
+// job retries (HQ jobs-and-integrations, rule 2: exponential backoff with full jitter and a cap)
+
+#[test]
+fn retries_double_up_to_a_cap_and_are_jittered() {
+    let ceilings: Vec<u64> = [1, 2, 3, 10, 11, 30]
+        .into_iter()
+        .map(|attempts| {
+            let fixed = anchor::jobs::Backoff {
+                draw: || 1.0,
+                ..anchor::jobs::Backoff::default()
+            };
+            fixed.delay(attempts).as_secs()
+        })
+        .collect();
+    assert_eq!(ceilings, [5, 10, 20, 2560, 3600, 3600]);
+    let half = anchor::jobs::Backoff {
+        draw: || 0.5,
+        ..anchor::jobs::Backoff::default()
+    };
+    assert_eq!(half.delay(3), Duration::from_secs(10));
+}
+
 // pool config
 
 #[test]
