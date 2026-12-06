@@ -1,0 +1,6 @@
+id: rel
+kind: component
+name: "Release gate"
+tags: [tier]
+lane: Release
+description: "just release VERSION: recorded gate pass, CHANGELOG section, cargo-semver-checks, annotated vX.Y.Z tag."

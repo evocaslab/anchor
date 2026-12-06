@@ -1,0 +1,6 @@
+id: t2
+kind: component
+name: "T2 landing gate"
+tags: [tier]
+lane: Land
+description: "just q-check on the merged tree: cargo fmt, clippy, doc, test against a throwaway PostgreSQL, cargo deny, script checks. Blocks the landing."
