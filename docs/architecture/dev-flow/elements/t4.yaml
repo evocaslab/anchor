@@ -1,0 +1,6 @@
+id: t4
+kind: component
+name: "T4 nightly and weekly"
+tags: [tier]
+lane: Nightly
+description: "Dependabot bumps, just q-secrets (gitleaks over history), cargo deny advisories. Findings become backlog items."
