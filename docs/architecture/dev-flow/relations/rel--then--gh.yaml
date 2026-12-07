@@ -1,0 +1,4 @@
+id: rel--then--gh
+from: rel
+to: gh
+label: "push the tag"
