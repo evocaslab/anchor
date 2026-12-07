@@ -1,0 +1,6 @@
+id: gh
+kind: component
+name: "GitHub release"
+tags: [tier, final]
+lane: Release
+description: "release.yml on the pushed tag: checks tag = Cargo.toml version, creates the GitHub release with generated notes. Nothing goes to crates.io; consumers pin the tag."
