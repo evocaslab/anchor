@@ -181,6 +181,7 @@ The public API is the exported items, the cargo features and the config keys. `j
 last tag with `cargo-semver-checks`; `just release` runs it too. Tags are never moved or deleted.
 
 CI: `.github/workflows/check.yml` runs `just q-check` on every push to `main` and every pull request;
+`.github/workflows/nightly.yml` runs it once a day, then scans the whole history for secrets;
 `.github/workflows/release.yml` turns a `v*` tag that equals the `Cargo.toml` version into a GitHub release.
 `just q-bulwark` runs the bulwark static scan (public preset; needs `bulwark` on PATH and `BULWARK_RULES` set to its
 rules directory). Who uses the library for what: [docs/use-cases.md](docs/use-cases.md).

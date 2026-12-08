@@ -3,4 +3,4 @@ kind: component
 name: "T4 nightly and weekly"
 tags: [tier]
 lane: Nightly
-description: "Dependabot bumps, just q-secrets (gitleaks over history), cargo deny advisories. Findings become backlog items."
+description: "GitHub Actions nightly.yml, daily on main: just q-check (cargo deny reads the current advisories) and just q-secrets (gitleaks over history). Dependabot bumps weekly. Findings become backlog items."
