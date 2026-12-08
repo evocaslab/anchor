@@ -1,0 +1,38 @@
+# T4, once a day on `main`: what can turn red with no commit. `just q-check` again (cargo-deny reads the current
+# advisory database) and a secret scan of the whole git history. HQ practices/gate-tiers.md.
+# Runs on a GitHub-hosted runner only (public repo). Actions are pinned by full commit SHA, as in check.yml.
+name: nightly
+
+on:
+  schedule:
+    - cron: "41 2 * * *" # 02:41 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history scan needs every commit.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+        with:
+          tool: just,cargo-deny
+      - name: Install the script tooling
+        run: uv sync --all-groups --locked
+      - name: Run the gate
+        run: just q-check
+      - name: Scan the whole history for secrets
+        run: uv run just q-secrets
