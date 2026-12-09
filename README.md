@@ -178,7 +178,10 @@ just release 0.2.0        # on a clean main with a green gate: tag v0.2.0 (add `
 ```
 
 The public API is the exported items, the cargo features and the config keys. `just q-semver` checks it against the
-last tag with `cargo-semver-checks`; `just release` runs it too. Tags are never moved or deleted.
+last tag with `cargo-semver-checks`; `just release` runs it too. `just release` also refuses while the latest finished
+CI run of a workflow on `main` (`check`, `nightly`) is red (`scripts/release/check-ci.sh`, needs `gh` logged in and
+`jq`); when `gh` cannot be read it refuses too, unless `ANCHOR_RELEASE_SKIP_CI_CHECK=1` is set. Tags are never moved or
+deleted.
 
 CI: `.github/workflows/check.yml` runs `just q-check` on every push to `main` and every pull request;
 `.github/workflows/nightly.yml` runs it once a day, then scans the whole history for secrets;
@@ -218,6 +221,7 @@ Generated from `needs.yaml` (`scripts/needs.py render`).
 | `cargo-semver-checks` (tool) | develop, release | optional | catches an accidental API break against the last tag |
 | `node` (tool) | develop | optional | the markdownlint hook runs on Node |
 | `gh` (tool) | develop, release | required | pull requests and issues and registry clones |
+| `jq` (tool) | release | required | scripts/release/check-ci.sh reads the CI runs of main that gh prints |
 | `tmux` (tool) | develop | optional | hosts the Claude Code sessions (just cc-1) |
 | `claude` (tool) | develop | optional | Claude Code is the agent that works in this repo |
 | `docker` (tool) | develop, test, ci (db-tests) | optional | the database tests start a throwaway Postgres (scripts/quality/with-postgres.sh) |

@@ -14,6 +14,10 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 
 ### Changed
 
+- `just release` refuses when the latest finished run of any workflow on `main` (T3 `check`, T4 `nightly`) is not
+  green (`scripts/release/check-ci.sh`, reads `gh run list`). It also refuses when `gh` or `jq` is missing or not
+  logged in, unless `ANCHOR_RELEASE_SKIP_CI_CHECK=1` is set; a red run is never overridden. Before this only the
+  local gate record was checked, so a red nightly did not stop a tag.
 - The package is named `evocaslab-anchor` (umbrella prefix before the repo goes public); `[lib] name = "anchor"`
   keeps the import name. **Migration**: add `package = "evocaslab-anchor"` to the `anchor = { git = ... }` key,
   move the tag pin and run `cargo update -p evocaslab-anchor`; code keeps `use anchor::...`.
