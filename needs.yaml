@@ -29,6 +29,8 @@ needs:
   - {kind: tool, name: gh, contexts: [develop, release], level: required,
      why: "pull requests and issues and registry clones", check: command,
      fix: "install GitHub CLI, then: gh auth login && gh auth setup-git"}
+  - {kind: tool, name: jq, contexts: [release], level: required,
+     why: "scripts/release/check-ci.sh reads the CI runs of main that gh prints", check: command, fix: install jq}
   - {kind: tool, name: tmux, contexts: [develop], level: optional, fallback: "run Claude Code in a plain terminal",
      why: "hosts the Claude Code sessions (just cc-1)", check: command, fix: install tmux}
   - {kind: tool, name: claude, contexts: [develop], level: optional, fallback: "edit by hand without agent sessions",

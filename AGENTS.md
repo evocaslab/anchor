@@ -186,8 +186,9 @@ from the text above, this section wins.
 - Every public item has docs (`#![deny(missing_docs)]`); every practice the library promises has a test in
   `tests/practices.rs`. Changing a practice test is a behavior change for all consumers: CHANGELOG entry.
 - A breaking change is a major version (minor while `0.x`) with a __Migration__ line in `CHANGELOG.md`.
-- Releases: only `just release <version>` from a green `main` (tag = `Cargo.toml` version, CHANGELOG section,
-  `cargo-semver-checks`). Tags are never moved or deleted; a bad release is superseded by the next patch.
+- Releases: only `just release <version>` from a green `main` (tag = `Cargo.toml` version, green latest CI runs of
+  `main` through `scripts/release/check-ci.sh`, CHANGELOG section, `cargo-semver-checks`). A red T3 or T4 blocks the
+  tag; `ANCHOR_RELEASE_SKIP_CI_CHECK=1` only covers "gh cannot be read", never a red run. Tags are never moved or deleted; a bad release is superseded by the next patch.
 - Dependencies: `cargo deny check` is a gate stage (`deny.toml`); keep the dependency list short, a library's
   dependencies become every consumer's.
 - Refactoring ([HQ refactoring-and-smells](https://github.com/evocaslab/hq/blob/main/practices/refactoring-and-smells.md)):
