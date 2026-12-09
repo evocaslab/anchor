@@ -4,13 +4,14 @@
 # Usage: scripts/release/release.sh <version> [push]
 #   <version>  e.g. 1.2.0, no "v"; must equal the version in Cargo.toml / package.json
 #   push       also push main and the tag to origin (without it the tag stays local)
-# Steps: release-check (clean main, tag free, tag = manifest), a recorded gate pass for this tree, a CHANGELOG.md
-# section "## [<version>]", the optional scripts/release/pre-tag.sh (the Rust variant runs cargo-semver-checks),
+# Steps: release-check (clean main, tag free, tag = manifest), check-ci.sh (the latest T3 and T4 runs on main are
+# green; ANCHOR_RELEASE_SKIP_CI_CHECK=1 skips it only when gh cannot be read), a recorded gate pass for this tree, a
+# CHANGELOG.md section "## [<version>]", the optional scripts/release/pre-tag.sh (the Rust variant runs cargo-semver-checks),
 # then `git tag -a v<version>`. Tags are never moved or deleted: a bad release is superseded by the next patch.
 set -euo pipefail
 
 usage() {
-    sed -n '3,9s/^# \{0,1\}//p' "${0}" >&2
+    sed -n '3,10s/^# \{0,1\}//p' "${0}" >&2
     exit 2
 }
 
@@ -27,6 +28,7 @@ tag="v${version}"
 
 cd "$(git rev-parse --show-toplevel)"
 scripts/release/check.sh "${tag}"
+scripts/release/check-ci.sh
 just q-passed
 if ! grep -Eq "^## \[${version//./\\.}\]" CHANGELOG.md; then
     echo "release: CHANGELOG.md has no '## [${version}]' section" >&2
