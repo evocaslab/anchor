@@ -1,6 +1,6 @@
 -- The tables of anchor's job queue (feature `jobs`). Copy this file unchanged into the service's own migrations
 -- directory (for example migrations/0005_anchor_jobs.sql): the service applies it with its own migrator. A later
--- change of these tables ships as a new file with a Migration line in anchor's CHANGELOG.
+-- change of these tables comes with a Migration line in anchor's CHANGELOG: the statements to add in a new migration.
 --
 -- The names are not schema-qualified: they land where the migrating role's search_path points, and the service that
 -- uses them needs the same search_path. Two services that share one database keep their queues apart by schema.
@@ -25,6 +25,8 @@ CREATE TABLE anchor_jobs (
     created_at   timestamptz NOT NULL DEFAULT now(),
     updated_at   timestamptz NOT NULL DEFAULT now(),
     finished_at  timestamptz,
+    -- At most one queued or running job per kind and key (anchor_jobs_dedupe); NULL is never merged.
+    dedupe_key   text CHECK (length(dedupe_key) BETWEEN 1 AND 200),
     CONSTRAINT anchor_jobs_running_has_lease
         CHECK (state <> 'running' OR (leased_until IS NOT NULL AND leased_by IS NOT NULL))
 );
@@ -32,6 +34,8 @@ CREATE TABLE anchor_jobs (
 -- A claim scans queued rows by due time and running rows by lease expiry.
 CREATE INDEX anchor_jobs_queued ON anchor_jobs (run_after) WHERE state = 'queued';
 CREATE INDEX anchor_jobs_running ON anchor_jobs (leased_until) WHERE state = 'running';
+-- A done or dead job gives its key up.
+CREATE UNIQUE INDEX anchor_jobs_dedupe ON anchor_jobs (kind, dedupe_key) WHERE state IN ('queued', 'running');
 
 CREATE TABLE anchor_worker_heartbeats (
     worker_id  text PRIMARY KEY,
