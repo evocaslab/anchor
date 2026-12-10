@@ -43,7 +43,7 @@ anchor pulls sqlx 0.9 with `postgres`, `migrate`, `runtime-tokio` and `tls-rustl
 | `migrations` | `migrate`, `head_version`, `check_schema` -> `SchemaError::{Missing, Dirty, Behind, Gap, Db}`, `compare_versions` (pure), `is_up(pool, timeout)` |
 | `error` | `DbError` (`Sqlx`, `Migrate`, `Config`), `begin(pool)`, `DbError::is_unique_violation(constraint)` |
 | `testing` (feature) | `TestDb::{from_template, migrated, empty}` + `cleanup()`, `admin_url_from_env(var)` |
-| `jobs` (feature) | `enqueue`, `enqueue_in`, `claim`, `extend`, `complete`, `fail`, `release`, `heartbeat`, `worker_alive`, `prune`, `list_dead`, `retry`, `Backoff`, `SCHEMA_SQL` |
+| `jobs` (feature) | `enqueue`, `enqueue_in`, `enqueue_unique`, `enqueue_unique_in`, `claim`, `extend`, `complete`, `fail`, `release`, `heartbeat`, `worker_alive`, `prune`, `list_dead`, `retry`, `Backoff`, `SCHEMA_SQL` |
 | `worker` (feature `jobs`) | `run_worker(pool, handlers, config, stop)`, `trait Handler`, `WorkerConfig` |
 
 URLs: `postgresql://`, `postgres://` and the Python forms `postgresql+psycopg://` (any `+driver`) are accepted, anything
@@ -123,8 +123,10 @@ run_worker(&pool, &handlers, &WorkerConfig::new("worker-1"), shutdown_signal()).
 - A failed try waits a random time up to 5 s, doubling to at most 1 h (`Backoff`); after `max_attempts`, or at once
   for `JobError::Permanent`, the job is `dead`. See it with `list_dead`, put it back with `retry`.
 - Call `prune(&pool, days)` from your own schedule to delete old finished jobs and stale heartbeats.
-- Put ids in the payload, not personal data or secrets.
-- Not included: cron scheduling, a dead-job screen, a dedupe key.
+- To add a job only once, give `enqueue_unique` (or `enqueue_unique_in`) a key, such as `"report-7"`: while a job of
+  that kind and key is queued or running, its id comes back and nothing is added.
+- Put ids in the payload and the key, not personal data or secrets.
+- Not included: cron scheduling, a dead-job screen.
 
 ## Words
 

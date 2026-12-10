@@ -180,6 +180,54 @@ pub async fn enqueue_in(
     Ok(id)
 }
 
+/// [`enqueue`] with a dedupe key: while a job of this `kind` with this `key` is queued or running, nothing is added
+/// and that job's id is returned; its payload and `max_attempts` stay as they were. A `done` or `dead` job gives the
+/// key up.
+///
+/// A running job may have read its data before this call, so a key fits work for which one unfinished run is enough.
+///
+/// # Errors
+/// As [`enqueue`], or a `key` that is empty or longer than 200 characters.
+pub async fn enqueue_unique(
+    pool: &PgPool,
+    kind: &str,
+    payload: &Value,
+    max_attempts: i32,
+    key: &str,
+) -> Result<i64, DbError> {
+    let mut connection = pool.acquire().await?;
+    enqueue_unique_in(&mut connection, kind, payload, max_attempts, key).await
+}
+
+/// [`enqueue_unique`] on an open connection or transaction, as [`enqueue_in`]. The job it returns, new or existing,
+/// stays locked until the transaction ends (it is not claimed, renewed or completed meanwhile): commit soon.
+///
+/// # Errors
+/// As [`enqueue_unique`].
+pub async fn enqueue_unique_in(
+    connection: &mut PgConnection,
+    kind: &str,
+    payload: &Value,
+    max_attempts: i32,
+    key: &str,
+) -> Result<i64, DbError> {
+    // The update changes nothing: unlike DO NOTHING it returns the existing row, also one another enqueue has just
+    // committed. The predicate is that of the index `anchor_jobs_dedupe`.
+    let id = sqlx::query_scalar(
+        "INSERT INTO anchor_jobs (kind, payload, max_attempts, dedupe_key) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (kind, dedupe_key) WHERE state IN ('queued', 'running')
+         DO UPDATE SET dedupe_key = EXCLUDED.dedupe_key
+         RETURNING id",
+    )
+    .bind(kind)
+    .bind(payload)
+    .bind(max_attempts)
+    .bind(key)
+    .fetch_one(connection)
+    .await?;
+    Ok(id)
+}
+
 /// Claims the next due job of one of `kinds` for `worker` and leases it for `lease`; `None` when nothing is due.
 ///
 /// Due means queued with its time passed, or running with an expired lease (its worker died). A job whose lease
@@ -435,15 +483,18 @@ pub async fn list_dead(pool: &PgPool, limit: u32) -> Result<Vec<DeadJob>, DbErro
 }
 
 /// Puts a dead job back in the queue: due now, with the full number of attempts again. The last error stays until
-/// the next outcome. `false` when no dead job has this id.
+/// the next outcome. `false` when no dead job has this id, or a queued or running job has taken its dedupe key.
 ///
 /// # Errors
-/// Database errors.
+/// Database errors, among them a unique violation when the key is taken at the very same moment.
 pub async fn retry(pool: &PgPool, id: i64) -> Result<bool, DbError> {
     let done = sqlx::query(
-        "UPDATE anchor_jobs
+        "UPDATE anchor_jobs j
          SET state = 'queued', attempts = 0, run_after = now(), finished_at = NULL, updated_at = now()
-         WHERE id = $1 AND state = 'dead'",
+         WHERE j.id = $1 AND j.state = 'dead'
+           AND NOT EXISTS (SELECT 1 FROM anchor_jobs o
+                           WHERE o.kind = j.kind AND o.dedupe_key = j.dedupe_key
+                             AND o.state IN ('queued', 'running'))",
     )
     .bind(id)
     .execute(pool)
