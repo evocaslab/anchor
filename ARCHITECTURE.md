@@ -1,6 +1,6 @@
 # Architecture
 
-Reviewed against the code on 2026-12-06.
+Reviewed against the code on 2026-12-10.
 
 `anchor` is a Rust library, not a service: the Postgres and sqlx basics every evocaslab service needs (the pool, the
 database URL, the error type, applying migrations and checking the schema version, throwaway test databases, and an
@@ -74,7 +74,8 @@ crate doc (`src/lib.rs:3-10`).
   `migrations`, never the reverse.
 - Feature `testing` (`Cargo.toml`): adds the `testing` module and nothing to a production build; the crate's own tests
   enable it through a dev-dependency on itself.
-- `src/jobs.rs` (feature `jobs`): the queue as plain functions (`enqueue`, `enqueue_in`, `claim`, `extend`,
+- `src/jobs.rs` (feature `jobs`): the queue as plain functions (`enqueue`, `enqueue_in`, `enqueue_unique`,
+  `enqueue_unique_in`, `claim`, `extend`,
   `complete`, `fail`, `release`, heartbeats, `prune`, `list_dead`, `retry`), `Job`, `JobError`, `Backoff`. Knows no
   handler; the database's `now()` is the only clock.
 - `src/worker.rs` (feature `jobs`): `run_worker`, `WorkerConfig`, `trait Handler`. Runs no query of its own; it calls
@@ -128,7 +129,8 @@ sequenceDiagram
 
 ## State machines
 
-A job (column `state` of `anchor_jobs`, feature `jobs`). A claim counts an attempt; a release takes it back.
+A job (column `state` of `anchor_jobs`, feature `jobs`). A claim counts an attempt; a release takes it back. A dedupe
+key is held while the job is `queued` or `running`; `retry` is refused while another such job holds it.
 
 ```mermaid
 stateDiagram-v2
