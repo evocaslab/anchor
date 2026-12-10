@@ -16,6 +16,7 @@ event ("each session start", "when …") are never due by date. Exits 1 when the
 import argparse
 import datetime as dt
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -72,8 +73,20 @@ def load(path: Path) -> tuple[list[Chore], list[str]]:
 
 def last_runs(repo: Path) -> dict[str, dt.date]:
     """Map each chore id to the committer date of its newest `Chore:` trailer reachable from HEAD."""
+    git = shutil.which("git")
+    if git is None:
+        msg = "git is not on PATH"
+        raise FileNotFoundError(msg)
     result = subprocess.run(  # noqa: S603 - fixed git command, no shell
-        ["git", "-C", str(repo), "log", "--format=%cs%x09%(trailers:key=Chore,valueonly,separator=%x2C)"],  # noqa: S607
+        [
+            git,
+            "-c",
+            "core.fsmonitor=false",
+            "-C",
+            str(repo),
+            "log",
+            "--format=%cs%x09%(trailers:key=Chore,valueonly,separator=%x2C)",
+        ],
         capture_output=True,
         text=True,
         check=True,
