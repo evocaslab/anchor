@@ -11,6 +11,15 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 - Feature `jobs`: a job queue in PostgreSQL (`anchor::jobs`, `anchor::worker`) with leases, heartbeats, backoff with
   full jitter and a cap, dead jobs, `list_dead`, `retry` and `prune`. Copy `sql/jobs.sql` into your own migrations;
   anchor applies nothing. Off by default, so nothing changes for a consumer that does not enable it.
+- Feature `jobs`: `enqueue_unique` and `enqueue_unique_in` take a dedupe key. While a job of the same kind and key is
+  queued or running, they add nothing and return its id. `retry` now returns `false` for a dead job whose key such a
+  job holds. **Migration** (only for a consumer that copied `sql/jobs.sql` before this change; `retry` needs it too),
+  in a new migration of your own:
+
+  ```sql
+  ALTER TABLE anchor_jobs ADD COLUMN dedupe_key text CHECK (length(dedupe_key) BETWEEN 1 AND 200);
+  CREATE UNIQUE INDEX anchor_jobs_dedupe ON anchor_jobs (kind, dedupe_key) WHERE state IN ('queued', 'running');
+  ```
 
 ### Changed
 
