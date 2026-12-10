@@ -273,6 +273,115 @@ async fn prune_removes_old_done_jobs_only_and_heartbeats_tell_who_is_alive() {
     db.cleanup().await.unwrap();
 }
 
+async fn add_keyed(pool: &PgPool, kind: &str, key: &str) -> i64 {
+    jobs::enqueue_unique(pool, kind, &json!({}), 5, key)
+        .await
+        .unwrap()
+}
+
+async fn count_jobs(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM anchor_jobs")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_same_key_twice_gives_one_job_until_it_finishes() {
+    let Some(db) = queue().await else { return };
+    let id = add_keyed(&db.pool, "noop", "report-7").await;
+    assert_eq!(add_keyed(&db.pool, "noop", "report-7").await, id, "queued");
+    claim(&db.pool, "w1").await.unwrap();
+    assert_eq!(add_keyed(&db.pool, "noop", "report-7").await, id, "running");
+    assert_eq!(state_of(&db.pool, id).await, ("running".to_owned(), 1));
+    assert_eq!(count_jobs(&db.pool).await, 1);
+
+    assert!(jobs::complete(&db.pool, id, "w1").await.unwrap());
+    let next = add_keyed(&db.pool, "noop", "report-7").await;
+    assert_ne!(next, id, "the first one finished");
+    assert_eq!(count_jobs(&db.pool).await, 2);
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_key_belongs_to_its_kind_and_a_job_without_one_is_never_merged() {
+    let Some(db) = queue().await else { return };
+    let noop = add_keyed(&db.pool, "noop", "k").await;
+    assert_ne!(add_keyed(&db.pool, "other", "k").await, noop);
+    assert_ne!(add_keyed(&db.pool, "noop", "l").await, noop);
+    assert_ne!(add(&db.pool, 5).await, add(&db.pool, 5).await);
+    assert_eq!(count_jobs(&db.pool).await, 5);
+    assert!(
+        jobs::enqueue_unique(&db.pool, "noop", &json!({}), 5, "")
+            .await
+            .is_err(),
+        "an empty key"
+    );
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_dead_job_frees_its_key_and_is_not_retried_beside_its_successor() {
+    let Some(db) = queue().await else { return };
+    let first = add_keyed(&db.pool, "noop", "k").await;
+    let job = claim(&db.pool, "w1").await.unwrap();
+    let never = JobError::Permanent("bad".into());
+    jobs::fail(&db.pool, &job, "w1", &never, &at_once())
+        .await
+        .unwrap();
+
+    let second = add_keyed(&db.pool, "noop", "k").await;
+    assert_ne!(second, first);
+    assert!(
+        !jobs::retry(&db.pool, first).await.unwrap(),
+        "the key is taken"
+    );
+    assert_eq!(state_of(&db.pool, first).await.0, "dead");
+
+    claim(&db.pool, "w1").await.unwrap();
+    assert!(jobs::complete(&db.pool, second, "w1").await.unwrap());
+    assert!(jobs::retry(&db.pool, first).await.unwrap());
+    assert_eq!(add_keyed(&db.pool, "noop", "k").await, first);
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_enqueues_of_one_key_agree_on_one_job() {
+    let Some(db) = queue().await else { return };
+    let tasks: Vec<_> = (0..16)
+        .map(|_| {
+            let pool = db.pool.clone();
+            tokio::spawn(async move { add_keyed(&pool, "noop", "k").await })
+        })
+        .collect();
+    let mut ids = HashSet::new();
+    for task in tasks {
+        ids.insert(task.await.unwrap());
+    }
+    assert_eq!(ids.len(), 1);
+    assert_eq!(count_jobs(&db.pool).await, 1);
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_keyed_enqueue_follows_its_transaction() {
+    let Some(db) = queue().await else { return };
+    let mut tx = anchor::begin(&db.pool).await.unwrap();
+    jobs::enqueue_unique_in(&mut tx, "noop", &json!({}), 5, "k")
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(count_jobs(&db.pool).await, 0);
+
+    let mut tx = anchor::begin(&db.pool).await.unwrap();
+    let id = jobs::enqueue_unique_in(&mut tx, "noop", &json!({}), 5, "k")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(add_keyed(&db.pool, "noop", "k").await, id);
+    db.cleanup().await.unwrap();
+}
+
 /// Counts its runs and takes `work` for each.
 struct Slow {
     work: Duration,
