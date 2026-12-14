@@ -1,5 +1,5 @@
 //! Property tests of the public pure functions: they complement the examples in `tests/practices.rs`, which pin
-//! known cases; these search for the inputs nobody thought of ([HQ tdd](https://github.com/evocaslab/hq/blob/main/practices/tdd.md#property-based-tests)).
+//! known cases; these search for the inputs nobody thought of (the org's `tdd` practice).
 
 use std::time::Duration;
 

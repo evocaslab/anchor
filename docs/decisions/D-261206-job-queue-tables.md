@@ -11,7 +11,7 @@ reopen_when: a service needs two independent queues in one schema, or anchor sta
 
 The queue (feature `jobs`) needs two tables. anchor so far owns no schema: the consumer embeds its migrations and
 applies them in its release step. The queue is a generic port of one service's own code
-([HQ jobs-and-integrations](https://github.com/evocaslab/hq/blob/main/practices/jobs-and-integrations.md)).
+(the org's `jobs-and-integrations` practice).
 
 ## Drivers
 

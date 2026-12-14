@@ -3,7 +3,7 @@
 ## Changed
 
 - AGENTS.md "Git flow": `git worktree add -b <branch> …`; `--branch` is not a `git worktree add` option and fails.
-  Same fix as in HQ's [git-worktrees-and-autoland](https://github.com/evocaslab/hq/blob/main/practices/git-worktrees-and-autoland.md).
+  Same fix as in the org's `git-worktrees-and-autoland` practice.
 
 ## Tests
 

@@ -3,7 +3,7 @@
 //! The consumer embeds its migrations (`static MIGRATOR: Migrator = sqlx::migrate!("./migrations")`) and passes
 //! that `&'static Migrator` to every function here. Only the release step calls [`migrate`]; the server calls
 //! [`check_schema`] at start and refuses to run on a database that is not at its head
-//! ([HQ db-migrations](https://github.com/evocaslab/hq/blob/main/practices/db-migrations.md)).
+//! (the org's `db-migrations` practice).
 
 use std::time::Duration;
 
