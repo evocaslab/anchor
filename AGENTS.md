@@ -72,7 +72,7 @@ This file holds only what is specific to this repo; it wins where the two differ
 - Development flow: this repo follows [HQ dev-flow](https://github.com/evocaslab/hq/blob/main/practices/dev-flow.md)
   (kind: shared library; tiers T0 to T4, release by tag `vX.Y.Z`); its path is the Atlas model
   `docs/architecture/dev-flow/`.
-- T0 commit: the prek commit hooks. T1 push: `just q-gate-bg`, advisory. T2 landing: `just q-check` on the branch
+- T0 commit: the `prek` commit hooks. T1 push: `just q-gate-bg`, advisory. T2 landing: `just q-check` on the branch
   merged with `origin/main`, run by the maintainer's ship command, which updates main. T3 after merge: `check.yml` on
   `main`. T4 nightly: `.github/workflows/nightly.yml` (the gate and a whole-history secret scan, daily). A red T3 or T4 blocks a deploy and a release tag, never a landing.
 - A refusal at commit or landing is fixed at its cause on the branch, then run again. Never `--no-verify` or `SKIP=`,
