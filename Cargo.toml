@@ -2,7 +2,7 @@
 # Registry name carries the umbrella prefix; the import name stays `anchor` ([lib] below; HQ naming-and-rebrand.md).
 # Consumers depend through an alias key: `anchor = { git = "...", tag = "...", package = "evocaslab-anchor" }`.
 name = "evocaslab-anchor"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 # MSRV: raising it is a breaking change for consumers, note it in CHANGELOG.md.
 rust-version = "1.94"
@@ -10,8 +10,8 @@ description = "evocaslab anchor: Postgres and sqlx basics: pool, URL, migrations
 repository = "https://github.com/evocaslab/anchor"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
-# Private library: `cargo publish` is refused; delivery is a git tag (HQ practices/shared-libraries.md).
-publish = false
+# The crate on the registry carries the library, its SQL and texts, not the repo tooling.
+include = ["/src", "/sql", "/README.md", "/CHANGELOG.md", "/SECURITY.md", "/LICENSE*"]
 
 [lib]
 name = "anchor"

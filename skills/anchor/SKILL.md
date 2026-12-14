@@ -2,7 +2,7 @@
 name: anchor
 description: Use the anchor Rust crate for PostgreSQL with sqlx - pool and URL, migrations, a version-based schema check, a readiness probe and throwaway test databases. Use when a Rust service depends on anchor, or when you add a database connection, migration check, readiness probe or database test to one.
 license: MIT OR Apache-2.0
-compatibility: anchor 0.1 (git tag v0.1.0), sqlx 0.9, Rust 1.94 or newer
+compatibility: anchor 0.1 or newer, sqlx 0.9, Rust 1.94 or newer
 ---
 
 # anchor
@@ -12,14 +12,14 @@ owns its migrations and SQL. The README ("Use", "Test databases", "Words") and t
 
 ## When to use
 
-- `Cargo.toml` lists `anchor` (a git dependency pinned to a tag): call it instead of writing pool, URL or schema-check
+- `Cargo.toml` lists `anchor` (package `evocaslab-anchor`, from crates.io or a git tag): call it instead of writing pool, URL or schema-check
   code by hand.
 - You add a database connection, a start-up schema check, a readiness probe or a database test to a Rust service.
 
 ## Steps
 
-1. Add the dependency as the README "Install" section shows: a git `tag`, never a branch; `features = ["testing"]` only
-   in `[dev-dependencies]`.
+1. Add the dependency as the README "Install" section shows: a crates.io version or a git `tag`, never a branch;
+   `features = ["testing"]` only in `[dev-dependencies]`.
 2. Pool: `anchor::connect(url, &PoolConfig::new(max, acquire_timeout))`. URLs may be `postgres://`, `postgresql://` or
    `postgresql+driver://`; anything else is a `DbError::Config`. Every connection runs in UTC.
 3. Migrations: embed them in the service (`static MIGRATOR: Migrator = sqlx::migrate!("./migrations")`). Only the
@@ -30,7 +30,7 @@ owns its migrations and SQL. The README ("Use", "Test databases", "Words") and t
    tells a duplicate row apart.
 6. Tests: `anchor::testing::admin_url_from_env("<YOUR_VAR>")`, then `TestDb::migrated(&admin, &MIGRATOR)` (or
    `TestDb::from_template` for speed); call `db.cleanup().await` at the end.
-7. Background jobs (feature `jobs`, newer than `v0.2.0`): follow the README "Job queue" section; copy `sql/jobs.sql`
+7. Background jobs (feature `jobs`, from `v0.3.0`): follow the README "Job queue" section; copy `sql/jobs.sql`
    into the service's migrations and make every handler idempotent.
 
 ## Rules
