@@ -6,6 +6,8 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
 ### Added
 
 - Feature `jobs`: a job queue in PostgreSQL (`anchor::jobs`, `anchor::worker`) with leases, heartbeats, backoff with
@@ -27,6 +29,9 @@ Every major version carries a **Migration** line: what a consumer changes to upg
   green (`scripts/release/check-ci.sh`, reads `gh run list`). It also refuses when `gh` or `jq` is missing or not
   logged in, unless `ANCHOR_RELEASE_SKIP_CI_CHECK=1` is set; a red run is never overridden. Before this only the
   local gate record was checked, so a red nightly did not stop a tag.
+- The crate can be published to crates.io as `evocaslab-anchor`: the release workflow has a `publish` job that stays
+  off until the repo variable `PUBLISH_CRATES` is `true`. The package holds the sources, `sql/`, the README, the
+  changelog, the security policy and the licenses only.
 - The package is named `evocaslab-anchor` (umbrella prefix before the repo goes public); `[lib] name = "anchor"`
   keeps the import name. **Migration**: add `package = "evocaslab-anchor"` to the `anchor = { git = ... }` key,
   move the tag pin and run `cargo update -p evocaslab-anchor`; code keeps `use anchor::...`.

@@ -1,11 +1,12 @@
 # Architecture
 
-Reviewed against the code on 2026-12-10.
+Reviewed against the code on 2026-12-14.
 
 `anchor` is a Rust library, not a service: the Postgres and sqlx basics every evocaslab service needs (the pool, the
 database URL, the error type, applying migrations and checking the schema version, throwaway test databases, and an
 optional job queue). It applies no schema and has no runnable unit; a consumer service links it and owns its
-migrations. Rules:
+migrations. It is delivered as a git tag and, once the release workflow's publish job is switched on, as
+`evocaslab-anchor` on crates.io. Rules:
 [HQ architecture-diagrams](https://github.com/evocaslab/hq/blob/main/practices/architecture-diagrams.md).
 
 Colours repeat what the shapes already say (person: stadium, service: box, store: cylinder, external: dashed outline),

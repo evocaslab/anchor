@@ -6,7 +6,7 @@ anchor is a Rust library with the PostgreSQL and sqlx basics for Rust services t
   test databases and an optional [job queue](#job-queue) (feature `jobs`).
 - **Why.** It applies no schema and maps no errors of its own, so any sqlx service can use it. The schema check
   compares versions, not counts, so a database ahead of the binary (rolling deploy) passes.
-- **How.** Add `anchor` as a git dependency pinned to a tag, with `package = "evocaslab-anchor"` (see
+- **How.** Add `evocaslab-anchor` under the key `anchor` (see
   [Install](#install)), then call `anchor::connect` and `anchor::check_schema`.
 
 Part of [evocaslab](https://github.com/evocaslab); rules for its shared libraries: HQ
@@ -16,10 +16,17 @@ Part of [evocaslab](https://github.com/evocaslab); rules for its shared librarie
 
 ## Install
 
-A git dependency pinned to a tag, never a branch (`Cargo.lock` records the commit). The package is named
-`evocaslab-anchor` (the umbrella prefix, HQ
+The package is named `evocaslab-anchor` (the umbrella prefix, HQ
 [naming-and-rebrand](https://github.com/evocaslab/hq/blob/main/practices/naming-and-rebrand.md)); the alias key keeps
-`use anchor::...` in your code:
+`use anchor::...` in your code. From [crates.io](https://crates.io/crates/evocaslab-anchor), for versions published
+there (the first is 0.3.0):
+
+```toml
+[dependencies]
+anchor = { version = "0.3.0", package = "evocaslab-anchor" }
+```
+
+Or a git dependency pinned to a tag, never a branch (`Cargo.lock` records the commit):
 
 ```toml
 [dependencies]
@@ -91,7 +98,7 @@ The server is retried for twenty seconds (40 x 500 ms) for a container that is s
 
 ### Job queue
 
-A queue in the service's own PostgreSQL (feature `jobs`, in the release after `v0.2.0`; HQ
+A queue in the service's own PostgreSQL (feature `jobs`, from `v0.3.0`; HQ
 [jobs-and-integrations](https://github.com/evocaslab/hq/blob/main/practices/jobs-and-integrations.md)).
 
 1. Add `features = ["jobs"]` to the dependency.
@@ -164,7 +171,7 @@ anchor owns the first; each caller maps it to its own language
 
 ## Upgrading
 
-1. Change `tag = "vX.Y.Z"` in the consumer's `Cargo.toml`, run `cargo update -p evocaslab-anchor`.
+1. Change `version` (crates.io) or `tag = "vX.Y.Z"` (git) in the consumer's `Cargo.toml`, run `cargo update -p evocaslab-anchor`.
 2. Read [CHANGELOG.md](CHANGELOG.md) between the two tags, the **Migration** lines first.
 3. Run the consumer's gate and its compatibility test; if red, stay on the old tag and file an item.
 
@@ -187,7 +194,10 @@ deleted.
 
 CI: `.github/workflows/check.yml` runs `just q-check` on every push to `main` and every pull request;
 `.github/workflows/nightly.yml` runs it once a day, then scans the whole history for secrets;
-`.github/workflows/release.yml` turns a `v*` tag that equals the `Cargo.toml` version into a GitHub release.
+`.github/workflows/release.yml` turns a `v*` tag that equals the `Cargo.toml` version into a GitHub release and,
+while the repo variable `PUBLISH_CRATES` is `true`, publishes the crate to crates.io from the environment `crates-io`
+(the secret `CARGO_REGISTRY_TOKEN` while it exists, trusted publishing otherwise). For an existing tag:
+`gh workflow run release.yml --ref vX.Y.Z`.
 `just q-bulwark` runs the bulwark static scan (public preset; needs `bulwark` on PATH and `BULWARK_RULES` set to its
 rules directory). Who uses the library for what: [docs/use-cases.md](docs/use-cases.md).
 
