@@ -1,8 +1,7 @@
 # Backlog
 
 Open requests, proposals and to-dos: **one file per item**, so parallel sessions and branches do not conflict
-on a shared table, and an item's status lives next to its request. The general reasoning is in HQ's
-[docs-backlog-changelog](https://github.com/evocaslab/hq/blob/main/practices/docs-backlog-changelog.md).
+on a shared table, and an item's status lives next to its request.
 
 ```bash
 just docs-backlog                  # open items grouped by status
@@ -43,7 +42,7 @@ Optional fields: `repo: <owner>/<repo>` when the work belongs to another repo,
 | `design` | needs answers or a design before work starts |
 | `in-progress` | someone is on it (say which session or branch under Progress) |
 | `review` | done from our side, waiting for the user to check or approve |
-| `blocked` | waiting on something outside HQ (say what) |
+| `blocked` | waiting on something outside this repo (say what) |
 | `later` | deliberately postponed |
 
 There is no `done`: when an item is finished, **delete its file** in the same commit that finishes the work, and say

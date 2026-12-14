@@ -9,15 +9,12 @@ anchor is a Rust library with the PostgreSQL and sqlx basics for Rust services t
 - **How.** Add `evocaslab-anchor` under the key `anchor` (see
   [Install](#install)), then call `anchor::connect` and `anchor::check_schema`.
 
-Part of [evocaslab](https://github.com/evocaslab); rules for its shared libraries: HQ
-[shared-libraries](https://github.com/evocaslab/hq/blob/main/practices/shared-libraries.md). Docs site:
-`docs/site/`, served at `https://docs.evocaslab.com/anchor/` once Pages is enabled (the workflow waits in
-`.github/workflow-drafts/pages.yml` until then).
+Part of [evocaslab](https://github.com/evocaslab). The sources of a docs site are in `docs/site/`; it is not
+published yet, so read the API with `cargo doc --open` or on [docs.rs](https://docs.rs/evocaslab-anchor).
 
 ## Install
 
-The package is named `evocaslab-anchor` (the umbrella prefix, HQ
-[naming-and-rebrand](https://github.com/evocaslab/hq/blob/main/practices/naming-and-rebrand.md)); the alias key keeps
+The package is named `evocaslab-anchor` (the organization prefix); the alias key keeps
 `use anchor::...` in your code. From [crates.io](https://crates.io/crates/evocaslab-anchor), for versions published
 there (the first is 0.3.0):
 
@@ -98,8 +95,7 @@ The server is retried for twenty seconds (40 x 500 ms) for a container that is s
 
 ### Job queue
 
-A queue in the service's own PostgreSQL (feature `jobs`, from `v0.3.0`; HQ
-[jobs-and-integrations](https://github.com/evocaslab/hq/blob/main/practices/jobs-and-integrations.md)).
+A queue in the service's own PostgreSQL (feature `jobs`, from `v0.3.0`). A job runs at least once.
 
 1. Add `features = ["jobs"]` to the dependency.
 2. Copy [`sql/jobs.sql`](sql/jobs.sql) into a new migration of your own (anchor applies nothing) and grant your
@@ -137,9 +133,8 @@ run_worker(&pool, &handlers, &WorkerConfig::new("worker-1"), shutdown_signal()).
 
 ## Words
 
-One word can mean two things: what the library means, and what its callers (teleporto, optiomni and others) mean.
-anchor owns the first; each caller maps it to its own language
-([HQ service-boundaries](https://github.com/evocaslab/hq/blob/main/practices/service-boundaries.md)). Nothing is split.
+One word can mean two things: what the library means, and what its callers mean.
+anchor owns the first; each caller maps it to its own language.
 
 | Word | Inside anchor | In the callers |
 | --- | --- | --- |
@@ -152,22 +147,6 @@ anchor owns the first; each caller maps it to its own language
 | lease | the time a claim holds a job before another worker may take it | not a lock on the caller's own rows |
 | dead | a job that gets no more tries until `retry` | what the caller alerts on or shows to a person |
 | worker | one `run_worker` loop with its own id | a process or task the caller starts and stops |
-
-## Migrating from each repo's copy
-
-- **teleporto** (`backend/src/db.rs`, `testing.rs`): `db::connect(url)` becomes `anchor::connect(url, &PoolConfig::new(10,
-  5s))`; `db::migrate`, `head_version`, `check_schema` pass `&MIGRATOR` and map `SchemaError::{Missing, Behind}` to the
-  old `Behind`, `Dirty` to `Dirty` (its `Missing` was `Behind { have: 0 }`); `is_up(pool)` becomes
-  `anchor::is_up(pool, 2s)`. `testing::create_database` becomes `TestDb::migrated(&admin, &MIGRATOR)` (the `?query`
-  of the URL is handled). Keep the auth service helpers in `testing.rs`.
-- **optiomni** (`optiomni-store/src/lib.rs`, `testing.rs`): replace `Store::connect/connect_lazy/migrate/check_schema`
-  with the anchor calls (pool 8 connections, lazy 2 in tests); the count-based `check_schema` becomes the version based
-  one and `SchemaBehind { applied, expected }` maps from `SchemaError::Behind`/`Gap`. `TestDb::new` becomes
-  `TestDb::migrated(&url_from_env("OPTIOMNI__TEST__DATABASE_URL"), &MIGRATOR)`, then `Store::from_pool(db.pool)`.
-- **An app with template databases**: its `connect_options` and `open` become `anchor::connect_options` /
-  `anchor::connect` with `PoolConfig::new(4, 5s)`; the template scratch databases become `TestDb::from_template(&admin,
-  "<template db>")` (one test-template URL supplies both: split its database name off with the URL). An Alembic
-  revision check stays in the app: anchor checks sqlx migrations only.
 
 ## Upgrading
 
@@ -198,8 +177,7 @@ CI: `.github/workflows/check.yml` runs `just q-check` on every push to `main` an
 while the repo variable `PUBLISH_CRATES` is `true`, publishes the crate to crates.io from the environment `crates-io`
 (the secret `CARGO_REGISTRY_TOKEN` while it exists, trusted publishing otherwise). For an existing tag:
 `gh workflow run release.yml --ref vX.Y.Z`.
-`just q-bulwark` runs the bulwark static scan (public preset; needs `bulwark` on PATH and `BULWARK_RULES` set to its
-rules directory). Who uses the library for what: [docs/use-cases.md](docs/use-cases.md).
+Who uses the library for what: [docs/use-cases.md](docs/use-cases.md).
 
 ## Use with AI agents
 
