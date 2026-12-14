@@ -6,7 +6,7 @@
 //! A job therefore runs **at least once** and its effect must be idempotent. A failure is retried after an
 //! exponential backoff with full jitter ([`Backoff`]); after `max_attempts` claims the row is `dead` and stays until
 //! an operator looks ([`list_dead`], [`retry`]). [`crate::worker::run_worker`] is the loop that does all of it
-//! ([HQ jobs-and-integrations](https://github.com/evocaslab/hq/blob/main/practices/jobs-and-integrations.md)).
+//! (the org's `jobs-and-integrations` practice).
 //!
 //! Every time stamp is the database's `now()`, so workers on machines with different clocks agree on a lease.
 //! A worker id must be unique per running process: it is what stops a worker that lost its lease from writing a

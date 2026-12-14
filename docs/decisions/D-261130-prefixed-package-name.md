@@ -11,7 +11,7 @@ reopen_when: anchor is published to crates.io, or the umbrella name changes
 
 anchor goes public (maintainer request R-2611301926-e098, HQ `just repos-public-ready` line `names`). Its package
 was named `anchor`, a generic name: crates.io has no namespaces, and a public repo invites a later publish under a
-name somebody else may already hold. HQ practice `naming-and-rebrand.md` (rules 2-4) gives every public library of
+name somebody else may already hold. The `naming-and-rebrand` practice (rules 2-4) gives every public library of
 the lab the `evocaslab-` prefix on the package and keeps the short import name.
 
 ## Drivers
@@ -24,7 +24,7 @@ the lab the `evocaslab-` prefix on the package and keeps the short import name.
 
 | Option | Fits the drivers | Cost | Hard to undo | Evidence |
 | --- | --- | --- | --- | --- |
-| **`evocaslab-anchor` with `[lib] name = "anchor"`** (chosen) | yes | one `package =` key per consumer | yes, once tagged | HQ `naming-and-rebrand.md` rules 2-4 |
+| **`evocaslab-anchor` with `[lib] name = "anchor"`** (chosen) | yes | one `package =` key per consumer | yes, once tagged | `naming-and-rebrand` rules 2-4 |
 | Keep `anchor` | no: a generic name, taken or contested on crates.io | none | no | - |
 | Rename the import too (`evocaslab_anchor`) | no: every consumer's code changes | every `use` line | yes | - |
 
