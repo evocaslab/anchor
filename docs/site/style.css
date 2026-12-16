@@ -25,9 +25,25 @@ body {
 }
 
 main {
-  max-width: 44rem;
+  /* Grows with the screen up to 100rem; a phone keeps one full-width column. */
+  max-width: clamp(44rem, 80vw + 10rem, 100rem);
   margin: 0 auto;
   padding: 2rem 1rem 3rem;
+}
+
+/* Prose keeps a readable measure; code and tables use the whole width and scroll in their own box. */
+main p,
+main li,
+main h1,
+main h2,
+main h3 {
+  max-width: 80ch;
+}
+
+table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 a {
