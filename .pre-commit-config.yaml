@@ -132,13 +132,13 @@ repos:
         language: system
         files: ^scripts/quality/(test_)?check_gate_integrity\.py$
         pass_filenames: false
-    -   id: bulwark
-        # Bulwark static scan, public preset (Semgrep rules, osv, gitleaks history), `just q-bulwark`. Manual stage:
-        # it needs `bulwark` on PATH and BULWARK_RULES set to its rules directory (evocaslab/bulwark).
-        name: bulwark (public preset)
-        entry: bash -c 'BULWARK_SEMGREP="${BULWARK_SEMGREP:-uvx --from semgrep
-          semgrep}" bulwark scan static . --rules "${BULWARK_RULES:?set
-          BULWARK_RULES to the bulwark rules directory}" --preset public
+    -   id: ommascan
+        # Ommascan static scan, public preset (Semgrep rules, osv, gitleaks history), `just q-ommascan`. Manual stage:
+        # it needs `ommascan` on PATH and OMMASCAN_RULES set to its rules directory (evocaslab/ommascan).
+        name: ommascan (public preset)
+        entry: bash -c 'OMMASCAN_SEMGREP="${OMMASCAN_SEMGREP:-uvx --from semgrep
+          semgrep}" ommascan scan static . --rules "${OMMASCAN_RULES:?set
+          OMMASCAN_RULES to the ommascan rules directory}" --preset public
           --fail-on medium'
         language: system
         stages: [manual]
