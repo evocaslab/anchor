@@ -138,9 +138,10 @@ git worktree add -b <type>/<short-name> .worktrees/<short-name> origin/main
 
 ## Layout
 
-- uv workspace: the root `pyproject.toml` holds only shared tooling; installable members live in
-  `packages/<name>/` (src layout, a `py.typed` marker, tests in `packages/<name>/tests/`); tests of the
-  repo scripts (`scripts/`) live in `tests/`.
+- Single Rust crate: `Cargo.toml`, `src/` (library modules), `sql/` (queue table template), and `tests/*.rs`
+  (`tests/practices.rs`, `tests/architecture.rs`, `tests/properties.rs`, `tests/database.rs`, `tests/jobs.rs`, plus
+  `tests/migrations/` fixtures). The root `pyproject.toml` holds only the tooling for repo scripts (`scripts/` and
+  `tests/*.py`), with no Python packages.
 - `justfile` imports one module per area from `just/<module>.just`; recipes are `<prefix>-<action>`
   with a one-line comment above. Longer shell goes to `scripts/<module>/`.
 
@@ -152,6 +153,7 @@ git worktree add -b <type>/<short-name> .worktrees/<short-name> origin/main
 | `setup-` | `setup` | `setup.just` | machine setup, check, upgrade, uv pins |
 | `cc-` | `claude` | `claude.just` | Claude Code sessions in tmux, Remote Control autostart |
 | `release-` | `release` | `release.just` | release checks before tagging |
+| `dev-`, `q-semver`, `release` | `dev`, `quality`, `release` | `library.just` | crate build, semver check and release |
 
 A new area gets a new module, prefix and group, an `import` in `justfile`, and a row here. Scripts are
 bash 3.2 compatible (`set -euo pipefail`, usage header, executable bit); Python helpers are uv scripts
