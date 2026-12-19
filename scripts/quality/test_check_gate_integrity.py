@@ -65,6 +65,13 @@ def test_honest_change_is_not_flagged(path: str, removed: list[str], added: list
     assert not scan(diff(path, removed, added))
 
 
+def test_a_deleted_test_file_is_found() -> None:
+    text = "\n".join(
+        ["--- a/tests/test_a.py", "+++ /dev/null", "@@ -1,2 +0,0 @@", "-def test_a():", "-    assert a"],
+    )
+    assert kinds(text) == {"assertions removed", "test cases removed"}
+
+
 def test_reason_trailer_is_recognised() -> None:
     assert REASON_TRAILER.search("fix: x\n\nGate-change: flaky on CI, tracked in B-1\n")
     assert not REASON_TRAILER.search("fix: Gate-change mentioned in passing\n")
