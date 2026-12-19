@@ -66,13 +66,15 @@ def scan(diff: str) -> list[Finding]:
             return
         findings.extend(_file_findings(path, added, removed))
 
+    old_path = ""
     for raw in diff.splitlines():
         if raw.startswith("+++ "):
             close_file()
             added, removed = [], []
-            path = raw[4:].removeprefix("b/") if raw[4:] != "/dev/null" else ""
+            # A deleted file has only its old name; what it took with it still counts.
+            path = raw[4:].removeprefix("b/") if raw[4:] != "/dev/null" else old_path
         elif raw.startswith("--- "):
-            continue
+            old_path = raw[4:].removeprefix("a/")
         elif raw.startswith("+"):
             added.append(raw[1:])
         elif raw.startswith("-"):
