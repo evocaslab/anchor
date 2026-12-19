@@ -134,7 +134,7 @@ repos:
         pass_filenames: false
     -   id: ommascan
         # Ommascan static scan, public preset (Semgrep rules, osv, gitleaks history), `just q-ommascan`. Manual stage:
-        # it needs `ommascan` on PATH and OMMASCAN_RULES set to its rules directory (evocaslab/ommascan).
+        # it needs `ommascan` on PATH and OMMASCAN_RULES set to its rules directory.
         name: ommascan (public preset)
         entry: bash -c 'OMMASCAN_SEMGREP="${OMMASCAN_SEMGREP:-uvx --from semgrep
           semgrep}" ommascan scan static . --rules "${OMMASCAN_RULES:?set
