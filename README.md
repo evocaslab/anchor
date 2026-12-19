@@ -12,6 +12,21 @@ anchor is a Rust library with the PostgreSQL and sqlx basics for Rust services t
 Part of [evocaslab](https://github.com/evocaslab). The sources of a docs site are in `docs/site/`; it is not
 published yet, so read the API with `cargo doc --open` or on [docs.rs](https://docs.rs/evocaslab-anchor).
 
+## In plain words
+
+Every backend service that stores data in PostgreSQL needs the same basic plumbing: opening a pool of database
+connections, checking that tables are up to date, and running background tasks safely. **anchor** is a small Rust
+library that packages these shared building blocks so teams do not have to copy-paste connection setup, migration
+checks, throwaway test databases, or retry logic between services. You keep full control over your own tables and SQL
+queries, while anchor handles connecting reliably, verifying the database version at startup, and optionally queuing
+background work in the same database. It is built for Rust developers using `sqlx` and PostgreSQL who want safe,
+consistent database setup out of the box without adopting a heavy framework.
+
+**Example:** When a web service starts up, it calls `anchor::connect` to open its database connections and
+`anchor::check_schema` to make sure the database is not missing a migration; if a request also needs to send a report
+later, `jobs::enqueue_in` saves that task in the same transaction so it still runs with automatic retries even if the
+server restarts.
+
 ## Install
 
 The package is named `evocaslab-anchor` (the organization prefix); the alias key keeps
