@@ -188,9 +188,11 @@ deleted.
 
 CI: `.github/workflows/check.yml` runs `just q-check` on every push to `main` and every pull request;
 `.github/workflows/nightly.yml` runs it once a day, then scans the whole history for secrets;
-`.github/workflows/release.yml` turns a `v*` tag that equals the `Cargo.toml` version into a GitHub release and,
-while the repo variable `PUBLISH_CRATES` is `true`, publishes the crate to crates.io from the environment `crates-io`
-(the secret `CARGO_REGISTRY_TOKEN` while it exists, trusted publishing otherwise). For an existing tag:
+`.github/workflows/release.yml` calls the org's reusable
+[rust-lib-release](https://github.com/evocaslab/.github#release-kit) workflow: for a `v*` tag it runs fmt, clippy and
+the tests (against a throwaway PostgreSQL), publishes the crate to crates.io from the environment `crates-io` while the
+repo variable `PUBLISH_CRATES` is `true` (the secret `CARGO_REGISTRY_TOKEN` while it exists, trusted publishing
+otherwise), then creates the GitHub release. For an existing tag:
 `gh workflow run release.yml --ref vX.Y.Z`.
 Who uses the library for what: [docs/use-cases.md](docs/use-cases.md).
 
