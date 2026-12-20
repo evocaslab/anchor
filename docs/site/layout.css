@@ -1,0 +1,102 @@
+/* Pinned copy of src/static/layout.css of https://github.com/evocaslab/ui (MIT) at commit
+   3b0ab93d6c1ff407637766e0a094c1dad78042ac.
+   Do not edit: change it there and copy it again. The docs-layout hook checks its sha256. */
+/* Shared layout of the EvoCASLab docs sites (docs/static-layer.md#layoutcss): the root size on large screens, the
+   page width, the reading measure, the "On this page" list (.page, .toc) and the boxes that scroll on their own.
+   No colours. Link it before the site's own stylesheet, which sets padding, colours and, when needed:
+     --layout-min  the narrowest page width the container grows from (default 44rem)
+     --toc-offset  the space above the list on a wide screen (default 1.5rem)
+   and uses --layout-width on its container: `max-width: var(--layout-width); margin: 0 auto;`. */
+:root {
+  /* Grows with the screen up to 120rem; a phone keeps one full-width column. */
+  --layout-width: clamp(var(--layout-min, 44rem), 80vw + 10rem, 120rem);
+  --measure: 70ch;
+}
+
+/* Above 1440 px the whole page grows with the screen: 18 px at 1920, 22 px at 2560, at most 24 px. */
+html {
+  font-size: clamp(100%, 100% + (100vw - 90rem) * 0.005, 150%);
+}
+
+/* Prose keeps a readable measure; code and tables use the whole width and scroll in their own box. */
+main p,
+main li,
+main h1,
+main h2,
+main h3 {
+  max-width: var(--measure);
+}
+
+pre,
+.scroll {
+  overflow-x: auto;
+}
+
+/* A table with no .scroll wrapper scrolls by itself. */
+.page :not(.scroll) > table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* A wide table or code block scrolls in its own box instead of stretching the grid column. */
+main {
+  min-width: 0;
+}
+
+/* Phone and tablet: one column, no side list. */
+.toc {
+  display: none;
+}
+
+/* Wide screens: a sticky list of the page's sections beside the text. */
+@media (min-width: 64rem) {
+  /* Section links that the list repeats. */
+  .in-page {
+    display: none;
+  }
+
+  .page {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    gap: 2.5rem;
+    align-items: start;
+  }
+
+  /* A page without a list keeps the whole width. */
+  .page > main:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .toc {
+    display: block;
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    margin: var(--toc-offset, 1.5rem) 0 0;
+    font-size: 0.9rem;
+  }
+
+  .toc p {
+    margin: 0 0 0.25rem;
+    font-weight: 700;
+  }
+
+  .toc ul {
+    display: block;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .toc a {
+    display: flex;
+    min-height: 1.75rem;
+    padding-block: 0.15rem;
+  }
+
+  .toc .level-3 {
+    padding-inline-start: 1rem;
+  }
+}
