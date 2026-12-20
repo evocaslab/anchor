@@ -20,11 +20,12 @@ fn code_lines(name: &str) -> Vec<String> {
 }
 
 fn source_files() -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(root().join("src"))
-        .expect("src folder")
+    let src_dir = root().join("src");
+    let mut names: Vec<String> = fs::read_dir(&src_dir)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", src_dir.display()))
         .map(|entry| {
             entry
-                .expect("entry")
+                .unwrap_or_else(|e| panic!("cannot read src entry: {e}"))
                 .file_name()
                 .to_string_lossy()
                 .into_owned()
@@ -40,7 +41,8 @@ fn source_files() -> Vec<String> {
 }
 
 fn page() -> String {
-    fs::read_to_string(root().join("ARCHITECTURE.md")).expect("ARCHITECTURE.md")
+    let path = root().join("ARCHITECTURE.md");
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
 }
 
 /// Every `[anchor::<module>]` tag on the page.
