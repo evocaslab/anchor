@@ -3,4 +3,4 @@ kind: component
 name: "Release gate"
 tags: [tier]
 lane: Release
-description: "just release VERSION: recorded gate pass, CHANGELOG section, cargo-semver-checks, annotated vX.Y.Z tag."
+description: "just release VERSION: recorded gate pass, CHANGELOG section, cargo-semver-checks, annotated vX.Y.Z tag; the release workflow (the org's rust-lib-release.yml) checks the tag, runs fmt, clippy and the tests, publishes to crates.io and makes the GitHub release."

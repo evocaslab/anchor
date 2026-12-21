@@ -12,6 +12,21 @@ anchor is a Rust library with the PostgreSQL and sqlx basics for Rust services t
 Part of [evocaslab](https://github.com/evocaslab). The sources of a docs site are in `docs/site/`; it is not
 published yet, so read the API with `cargo doc --open` or on [docs.rs](https://docs.rs/evocaslab-anchor).
 
+## In plain words
+
+Every backend service that stores data in PostgreSQL needs the same basic plumbing: opening a pool of database
+connections, checking that tables are up to date, and running background tasks safely. **anchor** is a small Rust
+library that packages these shared building blocks so teams do not have to copy-paste connection setup, migration
+checks, throwaway test databases, or retry logic between services. You keep full control over your own tables and SQL
+queries, while anchor handles connecting reliably, verifying the database version at startup, and optionally queuing
+background work in the same database. It is built for Rust developers using `sqlx` and PostgreSQL who want safe,
+consistent database setup out of the box without adopting a heavy framework.
+
+**Example:** When a web service starts up, it calls `anchor::connect` to open its database connections and
+`anchor::check_schema` to make sure the database is not missing a migration; if a request also needs to send a report
+later, `jobs::enqueue_in` saves that task in the same transaction so it still runs with automatic retries even if the
+server restarts.
+
 ## Install
 
 The package is named `evocaslab-anchor` (the organization prefix); the alias key keeps
@@ -173,9 +188,11 @@ deleted.
 
 CI: `.github/workflows/check.yml` runs `just q-check` on every push to `main` and every pull request;
 `.github/workflows/nightly.yml` runs it once a day, then scans the whole history for secrets;
-`.github/workflows/release.yml` turns a `v*` tag that equals the `Cargo.toml` version into a GitHub release and,
-while the repo variable `PUBLISH_CRATES` is `true`, publishes the crate to crates.io from the environment `crates-io`
-(the secret `CARGO_REGISTRY_TOKEN` while it exists, trusted publishing otherwise). For an existing tag:
+`.github/workflows/release.yml` calls the org's reusable
+[rust-lib-release](https://github.com/evocaslab/.github#release-kit) workflow: for a `v*` tag it runs fmt, clippy and
+the tests (against a throwaway PostgreSQL), publishes the crate to crates.io from the environment `crates-io` while the
+repo variable `PUBLISH_CRATES` is `true` (the secret `CARGO_REGISTRY_TOKEN` while it exists, trusted publishing
+otherwise), then creates the GitHub release. For an existing tag:
 `gh workflow run release.yml --ref vX.Y.Z`.
 Who uses the library for what: [docs/use-cases.md](docs/use-cases.md).
 
@@ -189,7 +206,8 @@ repo's own rules for agents are in [AGENTS.md](AGENTS.md).
 ## License
 
 Either of the Apache License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)) or the MIT license ([LICENSE-MIT](LICENSE-MIT)),
-at your option (SPDX `MIT OR Apache-2.0`).
+at your option (SPDX `MIT OR Apache-2.0`). Documentation: CC BY 4.0. The name is not licensed; see
+[TRADEMARKS.md](TRADEMARKS.md). Contributions need a DCO sign-off: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the work by you, as
 defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

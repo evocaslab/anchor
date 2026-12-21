@@ -1,4 +1,5 @@
-# Pinned so every machine and CI formats and lints alike; bump with `just setup-upgrade`'s chore (docs/CHORES.md).
+# Dev/CI toolchain pin so every machine and CI formats and lints alike (kept separate from Cargo.toml's
+# `rust-version` MSRV so toolchain bumps do not break consumers). Bump with `just setup-upgrade`'s chore (docs/CHORES.md).
 [toolchain]
 channel = "1.99.1"
 components = ["rustfmt", "clippy"]

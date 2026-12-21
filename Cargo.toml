@@ -4,7 +4,7 @@
 name = "evocaslab-anchor"
 version = "0.3.0"
 edition = "2024"
-# MSRV: raising it is a breaking change for consumers, note it in CHANGELOG.md.
+# MSRV for consumers (kept separate from the dev/CI pin in rust-toolchain.toml); raising it is a breaking change, note it in CHANGELOG.md.
 rust-version = "1.94"
 description = "evocaslab anchor: Postgres and sqlx basics: pool, URL, migrations, schema check, test databases"
 repository = "https://github.com/evocaslab/anchor"
@@ -47,6 +47,9 @@ unsafe_code = "forbid"
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+allow_attributes = "deny"
 
 # Dev builds: line tables only for this crate, no debug info for dependencies (faster builds, smaller target/).
 [profile.dev]

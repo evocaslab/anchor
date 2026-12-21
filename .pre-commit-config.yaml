@@ -47,6 +47,12 @@ repos:
     hooks:
     -   id: shellcheck
 
+-   repo: https://github.com/fsfe/reuse-tool
+    # Every file has a licence and a copyright holder (REUSE.toml).
+    rev: v6.2.0
+    hooks:
+    -   id: reuse
+
 -   repo: https://gitlab.com/vojko.pribudic.foss/pre-commit-update
     # https://pypi.org/project/pre-commit-update/
     rev: v0.10.0
@@ -201,5 +207,16 @@ repos:
         entry: tierline check
         language: python
         additional_dependencies: ["evocaslab-tierline==0.5.0"]
+        pass_filenames: false
+        always_run: true
+
+-   repo: local
+    hooks:
+    -   id: docs-layout
+        # docs/site/layout.css is a pinned copy of evocaslab/ui's src/static/layout.css: change it there, copy again,
+        # then `shasum -a 256 docs/site/layout.css > docs/site/layout.css.sha256`.
+        name: docs site layout.css unchanged
+        entry: shasum -a 256 --check --quiet docs/site/layout.css.sha256
+        language: system
         pass_filenames: false
         always_run: true

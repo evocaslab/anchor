@@ -27,11 +27,13 @@ async fn queue() -> Option<TestDb> {
         eprintln!("SKIPPED: {ENV} is not set, the database tests did nothing");
         return None;
     };
-    let db = TestDb::empty(&url).await.unwrap();
+    let db = TestDb::empty(&url)
+        .await
+        .unwrap_or_else(|e| panic!("create test database: {e}"));
     sqlx::raw_sql(jobs::SCHEMA_SQL)
         .execute(&db.pool)
         .await
-        .unwrap();
+        .unwrap_or_else(|e| panic!("apply jobs schema: {e}"));
     Some(db)
 }
 
@@ -46,11 +48,13 @@ fn at_once() -> Backoff {
 async fn add(pool: &PgPool, max_attempts: i32) -> i64 {
     jobs::enqueue(pool, "noop", &json!({}), max_attempts)
         .await
-        .unwrap()
+        .unwrap_or_else(|e| panic!("enqueue job: {e}"))
 }
 
 async fn claim(pool: &PgPool, worker: &str) -> Option<Job> {
-    jobs::claim(pool, worker, LEASE, KINDS).await.unwrap()
+    jobs::claim(pool, worker, LEASE, KINDS)
+        .await
+        .unwrap_or_else(|e| panic!("claim job: {e}"))
 }
 
 async fn state_of(pool: &PgPool, id: i64) -> (String, i32) {
@@ -58,7 +62,7 @@ async fn state_of(pool: &PgPool, id: i64) -> (String, i32) {
         .bind(id)
         .fetch_one(pool)
         .await
-        .unwrap()
+        .unwrap_or_else(|e| panic!("read job {id}: {e}"))
 }
 
 async fn expire_lease(pool: &PgPool, id: i64) {
@@ -66,7 +70,7 @@ async fn expire_lease(pool: &PgPool, id: i64) {
         .bind(id)
         .execute(pool)
         .await
-        .unwrap();
+        .unwrap_or_else(|e| panic!("expire lease for {id}: {e}"));
 }
 
 async fn wait_for_state(pool: &PgPool, id: i64, wanted: &str) {
@@ -276,14 +280,14 @@ async fn prune_removes_old_done_jobs_only_and_heartbeats_tell_who_is_alive() {
 async fn add_keyed(pool: &PgPool, kind: &str, key: &str) -> i64 {
     jobs::enqueue_unique(pool, kind, &json!({}), 5, key)
         .await
-        .unwrap()
+        .unwrap_or_else(|e| panic!("enqueue unique job: {e}"))
 }
 
 async fn count_jobs(pool: &PgPool) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM anchor_jobs")
         .fetch_one(pool)
         .await
-        .unwrap()
+        .unwrap_or_else(|e| panic!("count jobs: {e}"))
 }
 
 #[tokio::test]
