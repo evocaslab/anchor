@@ -47,6 +47,12 @@ repos:
     hooks:
     -   id: shellcheck
 
+-   repo: https://github.com/fsfe/reuse-tool
+    # Every file has a licence and a copyright holder (REUSE.toml).
+    rev: v6.2.0
+    hooks:
+    -   id: reuse
+
 -   repo: https://gitlab.com/vojko.pribudic.foss/pre-commit-update
     # https://pypi.org/project/pre-commit-update/
     rev: v0.10.0

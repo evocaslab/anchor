@@ -6,6 +6,11 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 
 ## [Unreleased]
 
+### Added
+
+- `REUSE.toml` and `reuse lint` in the gate, `TRADEMARKS.md` (name policy) and `CONTRIBUTING.md` (DCO sign-off); docs
+  are CC BY 4.0 (licence option B).
+
 ## [0.3.0] - 2026-12-14
 
 ### Added
