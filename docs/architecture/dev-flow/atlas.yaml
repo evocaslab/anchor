@@ -1,4 +1,4 @@
-# Checked against the hooks on 2026-12-19 (the manual scan hook was renamed to ommascan; docs-layout added; no tier or step changed).
+# Checked against the hooks on 2026-12-21 (the reuse hook was added to T0; no tier or step changed).
 # anchor's path from commit to a release tag as an Atlas model (the org's dev-flow practice). Hand-written until the
 # generator of B-261206-dev-flow-model-generator exists.
 format: atlas/0
