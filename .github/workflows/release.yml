@@ -3,6 +3,7 @@
 # tests (against a throwaway PostgreSQL), publishes to crates.io from the environment `crates-io` only while the repo
 # variable PUBLISH_CRATES is `true` (else that job is skipped), then creates the GitHub release with generated notes.
 # A failed check or publish leaves no release. Run it again for an existing tag: `gh workflow run release.yml --ref vX.Y.Z`.
+# The `notes` job then replaces the generated notes with the version's CHANGELOG.md section.
 # Keep the file name: the crates.io trusted publisher names it.
 name: release
 
@@ -32,3 +33,74 @@ jobs:
       test-command: scripts/quality/with-postgres.sh cargo test --workspace --locked
     secrets:
       CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  # Replace the generated notes with this version's CHANGELOG.md section (B-261219-anchor-release-notes-from-changelog).
+  notes:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes_file="${RUNNER_TEMP}/release-notes.md"
+          ver="${TAG#v}"
+          if [ ! -f CHANGELOG.md ]; then
+            echo "CHANGELOG.md not found" >&2
+            exit 1
+          fi
+          if ! awk -v ver="$ver" '
+            BEGIN { found = 0; in_section = 0; in_fence = 0 }
+            /^```/ && in_section { in_fence = !in_fence }
+            /^## / && !in_fence {
+              if (in_section) { exit }
+              rest = substr($0, 4)
+              if ((substr(rest, 1, length(ver) + 2) == "[" ver "]" &&
+                   (length(rest) == length(ver) + 2 || substr(rest, length(ver) + 3, 1) ~ /[ \t]/)) ||
+                  (substr(rest, 1, length(ver)) == ver &&
+                   (length(rest) == length(ver) || substr(rest, length(ver) + 1, 1) ~ /[ \t]/))) {
+                found = 1
+                in_section = 1
+                next
+              }
+            }
+            in_section {
+              if (!in_fence && /^\[[^\]]+\]:[ \t]+/) { exit }
+              lines[++n] = $0
+            }
+            END {
+              if (!found) { exit 1 }
+              start = 1
+              while (start <= n && lines[start] ~ /^[ \t]*$/) { start++ }
+              end = n
+              while (end >= start && lines[end] ~ /^[ \t]*$/) { end-- }
+              if (start > end) { exit 2 }
+              for (i = start; i <= end; i++) { print lines[i] }
+            }
+          ' CHANGELOG.md > "$notes_file" || [ ! -s "$notes_file" ]; then
+            echo "CHANGELOG.md has no non-empty section for ${ver}" >&2
+            exit 1
+          fi
+          prev_tag="$(git describe --tags --abbrev=0 --match 'v*' "${TAG}^" 2>/dev/null || true)"
+          if [ -n "$prev_tag" ]; then
+            printf '\nFull Changelog: https://github.com/%s/compare/%s...%s\n' \
+              "$GITHUB_REPOSITORY" "$prev_tag" "$TAG" >> "$notes_file"
+          fi
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes_file="${RUNNER_TEMP}/release-notes.md"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$notes_file"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file "$notes_file" --verify-tag
+          fi
