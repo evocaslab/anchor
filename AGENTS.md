@@ -117,7 +117,7 @@ an item file. The reasons: the HQ practice "tasks-in-hq".
 Opt in later, once the suite takes minutes or there is browser e2e (not shipped here, the reasoning is in
 [HQ quality-gate](https://github.com/evocaslab/hq/blob/main/practices/quality-gate.md)): a heavy-check lock so
 parallel agent sessions run one full suite per machine (`heavy-lock.sh`, `q-lock`, `GATE_PRIORITY=land` for a
-landing run), and a `docs/FLAKY_TESTS.md` table for tests that pass on retry
+landing run), and a flaky-tests table for tests that pass on retry
 ([HQ testing](https://github.com/evocaslab/hq/blob/main/practices/testing.md#flaky_tests-doc)).
 
 ## Git flow

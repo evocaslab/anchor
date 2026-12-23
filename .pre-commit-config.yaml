@@ -104,6 +104,14 @@ repos:
     -   id: ruff-format
         # Run the formatter.
 
+-   repo: https://github.com/evocaslab/dossier
+    # README.registry.md (the crate's readme on crates.io) is current. Pinned by the commit of the release tag. After a
+    # README or version change: `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
+    rev: 5e5e867929dd35df14f7c1c9513810d527a18dbe # v0.5.0
+    hooks:
+    -   id: dossier
+        args: [registry]
+
 -   repo: local
     # Hooks with local scripts.
     hooks:

@@ -162,7 +162,7 @@ anchor owns the first; each caller maps it to its own language.
 | error | `DbError` / `SchemaError`: what went wrong with the database or config | mapped to the caller's own error type and HTTP or CLI answer |
 | ready | `is_up`: the server answers within a limit | the service's readiness route, which may add its own checks |
 | test database | a throwaway database (`TestDb`, feature `testing`) | a fixture; the caller decides what to seed |
-| job | a row of `anchor_jobs`: a kind and a JSON payload to run at least once | a task of the product (a report, a mail); the caller names the kinds |
+| job | a row of `anchor_jobs`: a kind and a JSON payload to run at least once | a task of the product (a notification, an export); the caller names the kinds |
 | lease | the time a claim holds a job before another worker may take it | not a lock on the caller's own rows |
 | dead | a job that gets no more tries until `retry` | what the caller alerts on or shows to a person |
 | worker | one `run_worker` loop with its own id | a process or task the caller starts and stops |
@@ -198,7 +198,12 @@ the tests (against a throwaway PostgreSQL), publishes the crate to crates.io fro
 repo variable `PUBLISH_CRATES` is `true` (the secret `CARGO_REGISTRY_TOKEN` while it exists, trusted publishing
 otherwise), then creates the GitHub release. For an existing tag:
 `gh workflow run release.yml --ref vX.Y.Z`.
-Who uses the library for what: [docs/use-cases.md](docs/use-cases.md).
+Who uses the library for what: [docs/use-cases.md](docs/use-cases.md); what it does for them:
+[docs/user-stories.md](docs/user-stories.md). How it is built: [ARCHITECTURE.md](ARCHITECTURE.md). Name and look:
+[docs/brand.md](docs/brand.md), with the values in [brand/brand.yaml](brand/brand.yaml).
+
+crates.io shows [README.registry.md](README.registry.md), a generated copy of this file with absolute links. After a
+README or version change run `dossier registry --write` (the `dossier` hook fails while the copy is stale).
 
 ## Use with AI agents
 
