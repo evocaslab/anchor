@@ -99,7 +99,7 @@ extend-ignore = [
     "G004",
     # FLY002: a plain join call is clearer than a static f-string.
     "FLY002",
-    # TD002, TD003: no author or issue link on TODOs; the backlog (docs/backlog) tracks work instead.
+    # TD002, TD003: no author or issue link on TODOs; HQ's backlog tracks work instead.
     "TD002",
     "TD003",
     # FIX: TODO-style comments are allowed; the backlog is the source of truth.

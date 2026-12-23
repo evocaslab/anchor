@@ -37,7 +37,6 @@ tool need uv "curl -LsSf https://astral.sh/uv/install.sh | sh"
 tool need just "just setup-just (or: bash scripts/setup/setup-just.sh)"
 tool need gh "install GitHub CLI, then: gh auth login && gh auth setup-git"
 tool want node "needed by the markdownlint hook (fnm + Node)"
-tool want tmux "install tmux (Claude sessions: just cc-1)"
 tool want claude "https://claude.com/claude-code"
 if [[ -x .venv/bin/prek ]] || command -v prek >/dev/null 2>&1; then
     row ok prek "$(uv run prek --version 2>/dev/null | head -n 1 || echo found)"
@@ -81,18 +80,6 @@ if command -v "${cmd}" >/dev/null 2>&1; then
     row ok "${cmd} command" "$(command -v "${cmd}")"
 else
     row warn "${cmd} command" "just setup-shortcuts"
-fi
-
-if [[ "$(uname -s)" == Linux ]] && command -v systemctl >/dev/null 2>&1; then
-    echo "== services"
-    if [[ "$(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null)" == yes ]]; then
-        row ok "linger" "user services run at boot"
-    else
-        row warn "linger" "sudo loginctl enable-linger $(id -un)"
-    fi
-    timers="$(systemctl --user list-timers --all --no-legend 'claude-rc-*' 2>/dev/null \
-        | grep -o 'claude-rc-[a-z0-9-]*\.timer' | sed 's/\.timer$//' | tr '\n' ' ' || true)"
-    row ok "rc autostart" "${timers:-none (just cc-rc-autostart)}"
 fi
 
 if [[ "${missing}" -ne 0 ]]; then

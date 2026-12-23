@@ -21,7 +21,7 @@ This file holds only what is specific to this repo; it wins where the two differ
 | Writing Python (repo scripts only), tests | [HQ python-style](https://github.com/evocaslab/hq/blob/main/practices/python-style.md), [testing](https://github.com/evocaslab/hq/blob/main/practices/testing.md) |
 | Dependencies, `just` recipes, scripts | [HQ tooling-and-deps](https://github.com/evocaslab/hq/blob/main/practices/tooling-and-deps.md), [just-task-runner](https://github.com/evocaslab/hq/blob/main/practices/just-task-runner.md) |
 | Architecture page, diagrams | `ARCHITECTURE.md`; [HQ architecture-diagrams](https://github.com/evocaslab/hq/blob/main/practices/architecture-diagrams.md) |
-| Backlog, chores, changelog, decisions | [docs/README.md](docs/README.md) (`just docs-backlog`) |
+| Backlog, chores, changelog, decisions | "Tasks live in HQ" below; [docs/README.md](docs/README.md) |
 | Delegating to subagents or the local model | [docs/agents/subagents.md](docs/agents/subagents.md) |
 | Long unattended sessions (`/autopilot`) | [HQ autonomous-sessions](https://github.com/evocaslab/hq/blob/main/practices/autonomous-sessions.md) |
 | Running a service: health, logs, incidents, data, releases | "Operations" below |
@@ -32,16 +32,21 @@ This file holds only what is specific to this repo; it wins where the two differ
 1. Never edit on `main`: work in a branch inside a worktree (below). Read-only questions need no branch.
 2. Read the relevant code and tests before editing.
 3. Make the narrowest change, with tests for changed behavior.
-4. Track work in files: every request not finished in the same session, and every follow-up you leave for
-   later, becomes `docs/backlog/B-YYMMDD-<slug>.md` at once; delete the file in the commit that finishes it
-   (no `done` status). `just docs-backlog` before picking work; `just docs-backlog-check` validates.
-   Questions for the maintainer are `maintainer-question` GitHub issues, asked with `just docs-questions-ask`
-   (`scripts/docs/questions.sh`); do not stop for them (take the safe, reversible option meanwhile and say so in
-   the question). Rules: [HQ maintainer-questions](https://github.com/evocaslab/hq/blob/main/practices/maintainer-questions.md).
-   A step only the maintainer can do (deploy, publish, login) is a `manual-action` issue
-   (`just docs-actions-add`, list with `just docs-actions`), never only a line in chat.
+4. Every request not finished in the same session, and every follow-up you leave for later, becomes an item in
+   HQ's backlog at once ("Tasks live in HQ" below).
+   Questions for the maintainer are GitHub issues with the label `maintainer-question`
+   (`gh issue create --label maintainer-question`); do not stop for them (take the safe, reversible option meanwhile
+   and say so in the question). Rules: the HQ practice "maintainer-questions".
+   A step only the maintainer can do (deploy, publish, login) is an issue with the label `manual-action`, never only
+   a line in chat.
 5. `just q-fast` while editing; `just q-check` (the full gate) before calling it done.
 6. Land (below) and report what landed and which checks ran.
+
+## Tasks live in HQ
+
+This repo keeps no `docs/backlog/` item files: its tasks live in HQ's backlog. Pick, claim, note, file and close them
+with the `hq` MCP (`backlog_next`, `backlog_file`, `backlog_done`) or `hq backlog`; the `no-backlog-files` hook refuses
+an item file. The reasons: the HQ practice "tasks-in-hq".
 
 ## Code rules
 
@@ -107,11 +112,6 @@ This file holds only what is specific to this repo; it wins where the two differ
 - `just git-cleanup`: delete agent branches already merged into `origin/main`.
 - `just setup-all`: set up a machine (just + completion, uv environment + git hooks, repo shortcut), then
   `just setup-check` (read-only report). `just setup-upgrade`: uv, uv tools, hook revisions.
-- `just docs-backlog` (`--status <s>`): open backlog items by status.
-- `just docs-questions` (`--answered`): open maintainer questions (GitHub issues); `just docs-questions-ask`
-  asks one; `scripts/docs/questions.sh wait [minutes]` blocks until one gets an answer (only when nothing else is
-  pickable).
-- `just docs-chores`: recurring chores with the last run (`Chore: <id>` commit trailer) and whether they are due.
 - markdownlint (a prek hook) needs Node.js on PATH.
 
 Opt in later, once the suite takes minutes or there is browser e2e (not shipped here, the reasoning is in
@@ -149,9 +149,7 @@ git worktree add -b <type>/<short-name> .worktrees/<short-name> origin/main
 | --- | --- | --- | --- |
 | `q-` | `quality` | `quality.just` | lint, types, tests, the gate |
 | `git-` | `git` | `git.just` | branch and worktree housekeeping |
-| `docs-` | `docs` | `docs.just` | backlog listing and check, maintainer questions |
 | `setup-` | `setup` | `setup.just` | machine setup, check, upgrade, uv pins |
-| `cc-` | `claude` | `claude.just` | Claude Code sessions in tmux, Remote Control autostart |
 | `release-` | `release` | `release.just` | release checks before tagging |
 | `dev-`, `q-semver`, `release` | `dev`, `quality`, `release` | `library.just` | crate build, semver check and release |
 
@@ -197,7 +195,7 @@ from the text above, this section wins.
   dependencies become every consumer's.
 - Refactoring ([HQ refactoring-and-smells](https://github.com/evocaslab/hq/blob/main/practices/refactoring-and-smells.md)):
   no refactor without a characterization test first; a real smell (clippy `too_many_lines`, `cognitive_complexity`,
-  `too_many_arguments`, `fn_params_excessive_bools`, or the lens checklist) becomes a `docs/backlog/` item, not an
+  `too_many_arguments`, `fn_params_excessive_bools`, or the lens checklist) becomes a backlog item, not an
   unasked change.
 - TDD ([HQ tdd](https://github.com/evocaslab/hq/blob/main/practices/tdd.md)): new work names its Done-when lines and a
   test list before code; a new pure public function gets a property test in `tests/properties.rs` (proptest is a
