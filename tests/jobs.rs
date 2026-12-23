@@ -474,6 +474,124 @@ async fn a_stop_releases_a_job_that_outlasts_the_grace_period() {
     db.cleanup().await.unwrap();
 }
 
+/// Fails every run.
+struct Failing;
+
+impl Handler for Failing {
+    fn kind(&self) -> &'static str {
+        "noop"
+    }
+
+    fn run<'a>(&'a self, _pool: &'a PgPool, _job: &'a Job) -> HandlerFuture<'a> {
+        Box::pin(async { Err(JobError::Transient("boom".into())) })
+    }
+}
+
+fn start_failing(pool: &PgPool, config: WorkerConfig) -> (oneshot::Sender<()>, Running) {
+    let (stop, stopped) = oneshot::channel::<()>();
+    let pool = pool.clone();
+    let task = tokio::spawn(async move {
+        let handlers: Vec<Box<dyn Handler>> = vec![Box::new(Failing)];
+        run_worker(&pool, &handlers, &config, async {
+            let _ = stopped.await;
+        })
+        .await
+    });
+    (stop, task)
+}
+
+#[tokio::test]
+async fn the_worker_queues_a_failed_job_again_while_it_has_attempts_left() {
+    let Some(db) = queue().await else { return };
+    let id = add(&db.pool, 5).await;
+    let config = WorkerConfig {
+        backoff: Backoff {
+            draw: || 1.0,
+            ..Backoff::default()
+        },
+        ..quick("w1")
+    };
+    let (stop, task) = start_failing(&db.pool, config);
+    let started = Instant::now();
+    while state_of(&db.pool, id).await != ("queued".to_owned(), 1) {
+        assert!(started.elapsed() < Duration::from_secs(10), "never retried");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_worker_records_the_failure_of_its_handler() {
+    let Some(db) = queue().await else { return };
+    let id = add(&db.pool, 1).await;
+    let (stop, task) = start_failing(&db.pool, quick("w1"));
+    wait_for_state(&db.pool, id, "dead").await;
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+    let dead = jobs::list_dead(&db.pool, 10).await.unwrap();
+    assert_eq!(dead[0].last_error.as_deref(), Some("boom"));
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_worker_that_lost_its_lease_drops_the_job_and_leaves_it_alone() {
+    let Some(db) = queue().await else { return };
+    let id = add(&db.pool, 5).await;
+    let config = WorkerConfig {
+        lease: Duration::from_millis(600),
+        ..quick("w1")
+    };
+    let (stop, task) = start(&db.pool, config, Duration::from_secs(60));
+    wait_for_state(&db.pool, id, "running").await;
+    // w1 may renew between the two statements, so take it over until it works.
+    let started = Instant::now();
+    loop {
+        expire_lease(&db.pool, id).await;
+        if claim(&db.pool, "w2").await.is_some() {
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "no takeover");
+    }
+    // Longer than the renewal period: w1 has seen the loss.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    stop.send(()).unwrap();
+    // A worker still on the job would sit out its 8 s grace period.
+    tokio::time::timeout(Duration::from_secs(4), task)
+        .await
+        .expect("the worker is still on the lost job")
+        .unwrap()
+        .unwrap();
+    assert_eq!(state_of(&db.pool, id).await, ("running".to_owned(), 2));
+    assert!(jobs::complete(&db.pool, id, "w2").await.unwrap());
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_stop_ends_an_idle_worker_without_waiting_for_the_next_poll() {
+    let Some(db) = queue().await else { return };
+    let config = WorkerConfig {
+        poll: Duration::from_secs(60),
+        ..quick("w1")
+    };
+    let (stop, task) = start(&db.pool, config, Duration::ZERO);
+    let age = Duration::from_secs(30);
+    let started = Instant::now();
+    while !jobs::worker_alive(&db.pool, age).await.unwrap() {
+        assert!(started.elapsed() < Duration::from_secs(10), "never started");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .expect("the idle worker ignored the stop")
+        .unwrap()
+        .unwrap();
+    assert!(!jobs::worker_alive(&db.pool, age).await.unwrap());
+    db.cleanup().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_worker_without_handlers_or_with_a_zero_period_is_refused() {
     let pool = anchor::connect_lazy(
