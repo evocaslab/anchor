@@ -77,7 +77,7 @@ q-secrets:
 # Ommascan static scan, public preset (Semgrep, osv, gitleaks); needs `ommascan` on PATH and OMMASCAN_RULES set
 [group('quality')]
 q-ommascan:
-    prek run ommascan--hook-stage manual --all-files
+    prek run ommascan --hook-stage manual --all-files
 
 # Run this repo's gate for a background job: output plus a final EXIT=<code> line in the log (start it with run_in_background)
 [group('quality')]
