@@ -115,51 +115,93 @@ pub async fn run_worker(
             () = &mut stop => break,
             () = std::future::ready(()) => {}
         }
-        let job = jobs::claim(pool, worker, config.lease, &kinds)
-            .await
-            .unwrap_or_else(|error| {
-                tracing::warn!(%error, "claim failed");
-                None
-            });
-        let Some(job) = job else {
-            tokio::select! {
-                () = &mut stop => stopping = true,
-                _ = beat.tick() => beat_logged(pool, worker).await,
-                () = sleep(config.poll) => {}
-            }
+        let Some(job) = claim_logged(pool, config, &kinds).await else {
+            stopping = wait_idle(pool, config, stop.as_mut(), &mut beat).await;
             continue;
         };
-        tracing::info!(job = job.id, kind = %job.kind, attempt = job.attempts, "job claimed");
-        let outcome = {
-            let handler = handlers.iter().find(|handler| handler.kind() == job.kind);
-            let mut work: HandlerFuture<'_> = match handler {
-                Some(handler) => handler.run(pool, &job),
-                // `claim` asks only for the handlers' kinds.
-                None => Box::pin(std::future::ready(Err(JobError::Permanent(
-                    "no handler for this kind".to_owned(),
-                )))),
-            };
-            let drained = pin!(async {
-                stop.as_mut().await;
-                stopping = true;
-                sleep(config.grace).await;
-            });
-            // Polled beside the handler, not between its polls: a slow renewal never pauses the work.
-            let lost = pin!(keep_lease(pool, config, job.id, &mut beat));
-            tokio::select! {
-                biased;
-                () = drained => Outcome::Interrupted,
-                () = lost => Outcome::LeaseLost,
-                result = &mut work => Outcome::Finished(result),
-            }
-        };
+        let outcome = run_one(
+            pool,
+            config,
+            handlers,
+            &job,
+            stop.as_mut(),
+            &mut beat,
+            &mut stopping,
+        )
+        .await;
         settle(pool, config, &job, outcome).await;
     }
+    forget_logged(pool, worker).await;
+    Ok(())
+}
+
+/// Removes the heartbeat row of a worker that stops.
+async fn forget_logged(pool: &PgPool, worker: &str) {
     if let Err(error) = jobs::forget_worker(pool, worker).await {
         tracing::warn!(%error, "heartbeat row not removed");
     }
     tracing::info!(worker, "worker stopped");
-    Ok(())
+}
+
+/// Claims the next due job; a failed claim is logged and counts as none.
+async fn claim_logged(pool: &PgPool, config: &WorkerConfig, kinds: &[&str]) -> Option<Job> {
+    let job = jobs::claim(pool, &config.worker_id, config.lease, kinds)
+        .await
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "claim failed");
+            None
+        })?;
+    tracing::info!(job = job.id, kind = %job.kind, attempt = job.attempts, "job claimed");
+    Some(job)
+}
+
+/// Waits for the next poll, beating meanwhile; returns whether `stop` fired.
+async fn wait_idle(
+    pool: &PgPool,
+    config: &WorkerConfig,
+    stop: Pin<&mut impl Future<Output = ()>>,
+    beat: &mut Interval,
+) -> bool {
+    tokio::select! {
+        () = stop => return true,
+        _ = beat.tick() => beat_logged(pool, &config.worker_id).await,
+        () = sleep(config.poll) => {}
+    }
+    false
+}
+
+/// Runs the handler of `job` beside its lease. A `stop` sets `stopping` and starts the grace period; once it has, the
+/// caller must not poll `stop` again.
+async fn run_one(
+    pool: &PgPool,
+    config: &WorkerConfig,
+    handlers: &[Box<dyn Handler>],
+    job: &Job,
+    stop: Pin<&mut impl Future<Output = ()>>,
+    beat: &mut Interval,
+    stopping: &mut bool,
+) -> Outcome {
+    let handler = handlers.iter().find(|handler| handler.kind() == job.kind);
+    let mut work: HandlerFuture<'_> = match handler {
+        Some(handler) => handler.run(pool, job),
+        // `claim` asks only for the handlers' kinds.
+        None => Box::pin(std::future::ready(Err(JobError::Permanent(
+            "no handler for this kind".to_owned(),
+        )))),
+    };
+    let drained = pin!(async {
+        stop.await;
+        *stopping = true;
+        sleep(config.grace).await;
+    });
+    // Polled beside the handler, not between its polls: a slow renewal never pauses the work.
+    let lost = pin!(keep_lease(pool, config, job.id, beat));
+    tokio::select! {
+        biased;
+        () = drained => Outcome::Interrupted,
+        () = lost => Outcome::LeaseLost,
+        result = &mut work => Outcome::Finished(result),
+    }
 }
 
 async fn beat_logged(pool: &PgPool, worker: &str) {
@@ -185,27 +227,35 @@ async fn keep_lease(pool: &PgPool, config: &WorkerConfig, id: i64, beat: &mut In
     }
 }
 
+async fn record_done(pool: &PgPool, worker: &str, job: &Job) -> Result<(), DbError> {
+    if !jobs::complete(pool, job.id, worker).await? {
+        tracing::warn!(
+            job = job.id,
+            "finished after the lease was lost; not recorded"
+        );
+    }
+    Ok(())
+}
+
+async fn record_failure(
+    pool: &PgPool,
+    config: &WorkerConfig,
+    job: &Job,
+    failure: &JobError,
+) -> Result<(), DbError> {
+    tracing::warn!(job = job.id, kind = %job.kind, error = %failure, "job failed");
+    let after = jobs::fail(pool, job, &config.worker_id, failure, &config.backoff).await?;
+    if after == Some(AfterFailure::Dead) {
+        tracing::error!(job = job.id, kind = %job.kind, "job is dead");
+    }
+    Ok(())
+}
+
 async fn settle(pool: &PgPool, config: &WorkerConfig, job: &Job, outcome: Outcome) {
     let worker = config.worker_id.as_str();
     let recorded = match outcome {
-        Outcome::Finished(Ok(())) => jobs::complete(pool, job.id, worker).await.map(|held| {
-            if !held {
-                tracing::warn!(
-                    job = job.id,
-                    "finished after the lease was lost; not recorded"
-                );
-            }
-        }),
-        Outcome::Finished(Err(failure)) => {
-            tracing::warn!(job = job.id, kind = %job.kind, error = %failure, "job failed");
-            jobs::fail(pool, job, worker, &failure, &config.backoff)
-                .await
-                .map(|after| {
-                    if after == Some(AfterFailure::Dead) {
-                        tracing::error!(job = job.id, kind = %job.kind, "job is dead");
-                    }
-                })
-        }
+        Outcome::Finished(Ok(())) => record_done(pool, worker, job).await,
+        Outcome::Finished(Err(failure)) => record_failure(pool, config, job, &failure).await,
         Outcome::LeaseLost => {
             tracing::warn!(job = job.id, "lease lost; another worker may run the job");
             Ok(())

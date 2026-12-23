@@ -2,10 +2,14 @@
 
 anchor is a Rust library with the PostgreSQL and sqlx basics for Rust services that use sqlx.
 
+Status: beta. Releases are tagged `v0.x`, so a minor version may break the API; [CHANGELOG.md](CHANGELOG.md) marks
+such a change with a **Migration** line.
+
 - **What.** A connection pool, URL handling, migrations, a version-based schema check, a readiness probe, throwaway
   test databases and an optional [job queue](#job-queue) (feature `jobs`).
 - **Why.** It applies no schema and maps no errors of its own, so any sqlx service can use it. The schema check
-  compares versions, not counts, so a database ahead of the binary (rolling deploy) passes.
+  compares versions, not counts, so a database ahead of the binary (rolling deploy) passes. The reasons behind design
+  choices are in the [decision records](docs/decisions/).
 - **How.** Add `evocaslab-anchor` under the key `anchor` (see
   [Install](#install)), then call `anchor::connect` and `anchor::check_schema`.
 
@@ -202,6 +206,11 @@ The repo ships one agent skill, [skills/anchor/SKILL.md](skills/anchor/SKILL.md)
 service and uses the pool, schema check, readiness probe and test databases. It runs no scripts and fetches nothing.
 Copy the `skills/anchor` folder into your agent's skills directory (for Claude Code, `.claude/skills/`) to use it. This
 repo's own rules for agents are in [AGENTS.md](AGENTS.md).
+
+## Security
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says. The gate runs `cargo deny` over the
+dependencies.
 
 ## License
 

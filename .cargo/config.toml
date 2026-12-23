@@ -1,0 +1,3 @@
+[registry]
+# Dependency cooldown: ignore crate versions published in the last 7 days (HQ supply-chain-security.md).
+global-min-publish-age = "7 days"
