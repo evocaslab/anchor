@@ -124,13 +124,13 @@ repos:
         additional_dependencies: ["evocaslab-needs==0.1.2"]
         files: ^(needs\.yaml|README\.md)$
         pass_filenames: false
-    -   id: backlog
-        # Backlog files: frontmatter, known status, id = file name, a title.
-        name: backlog
-        entry: uv run --script scripts/docs/backlog.py --check
-        language: system
-        files: ^docs/backlog/
-        pass_filenames: false
+    -   id: no-backlog-files
+        # Items live in HQ's backlog: no docs/backlog item file in a commit.
+        name: no backlog item files
+        entry: tierline backlog-files
+        language: python
+        additional_dependencies: ["evocaslab-tierline==0.5.0"]
+        files: ^docs/backlog/B-[^/]*\.md$
     -   id: gate-integrity-tests
         # Tests of check_gate_integrity.py (just q-integrity; HQ practices/review-lenses.md, "Gate integrity").
         name: gate integrity tests

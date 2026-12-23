@@ -5,7 +5,7 @@ needed manual repair. Fix first, then write the note while it is fresh.
 
 - **One file per incident:** `docs/incidents/I-YYMMDD-<slug>.md` (for example `I-261025-bot-silent.md`).
 - Blameless: describe the system and the signals available at the time, never "the agent should have".
-- Every follow-up becomes a backlog item at once (`docs/backlog/`), and the note links it; a note without follow-ups
+- Every follow-up becomes an item in HQ's backlog at once, and the note links it; a note without follow-ups
   says why. A near miss deserves a two-line note too.
 
 Template:

@@ -239,7 +239,6 @@ Generated from `needs.yaml` (`needs render`).
 | `node` (tool) | develop | optional | the markdownlint hook runs on Node |
 | `gh` (tool) | develop, release | required | pull requests and issues and registry clones |
 | `jq` (tool) | release | required | scripts/release/check-ci.sh reads the CI runs of main that gh prints |
-| `tmux` (tool) | develop | optional | hosts the Claude Code sessions (just cc-1) |
 | `claude` (tool) | develop | optional | Claude Code is the agent that works in this repo |
 | `docker` (tool) | develop, test, ci (db-tests) | optional | the database tests start a throwaway Postgres (scripts/quality/with-postgres.sh) |
 | `docker-daemon` (service) | develop, test, ci (db-tests) | optional | the database tests run against a real Postgres 18 in a container |
