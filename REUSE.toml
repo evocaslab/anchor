@@ -16,3 +16,9 @@ SPDX-License-Identifier = "CC-BY-4.0"
 path = ["brand/**"]
 SPDX-FileCopyrightText = "2026 EvoCASLab"
 SPDX-License-Identifier = "LicenseRef-Brand"
+
+# The logo and what is made from it: not under the open licences (see TRADEMARKS.md).
+[[annotations]]
+path = ["docs/site/favicon.*"]
+SPDX-FileCopyrightText = "2026 EvoCASLab"
+SPDX-License-Identifier = "LicenseRef-Brand"

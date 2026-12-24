@@ -6,6 +6,10 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 
 ## [Unreleased]
 
+### Added: logo
+
+- A logo (a letter mark in the family colours), favicon and icon files, built from `brand/brand.yaml`.
+
 ### Added
 
 - `REUSE.toml` and `reuse lint` in the gate, `TRADEMARKS.md` (name policy) and `CONTRIBUTING.md` (DCO sign-off); docs

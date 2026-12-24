@@ -43,6 +43,9 @@ jobs:
           # The fast loop diffs against origin/main.
           fetch-depth: 0
           persist-credentials: false
+      # The docs page serves copies of the built favicons.
+      - run: cmp brand/generated/favicon.svg docs/site/favicon.svg
+      - run: cmp brand/generated/favicon.ico docs/site/favicon.ico
       # A conflict fails the gate. The merge stays on the runner.
       - name: Merge the base branch
         if: inputs.base != ''
