@@ -1,5 +1,10 @@
 # anchor
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/generated/wordmark-dark.svg">
+  <img alt="anchor logo" src="brand/generated/wordmark.svg" height="56">
+</picture>
+
 anchor is a Rust library with the PostgreSQL and sqlx basics for Rust services that use sqlx.
 
 Status: beta. Releases are tagged `v0.x`, so a minor version may break the API; [CHANGELOG.md](CHANGELOG.md) marks

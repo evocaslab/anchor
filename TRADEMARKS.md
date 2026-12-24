@@ -1,7 +1,8 @@
 # Name
 
-"anchor" (as part of EvoCASLab's project names, published as `evocaslab-anchor`) is a trademark of EvoCASLab. anchor has
-no logo of its own. The licences of this repository (MIT, Apache-2.0, CC BY 4.0) do not grant any right to use the name.
+"anchor" (as part of EvoCASLab's project names, published as `evocaslab-anchor`) is a trademark of EvoCASLab. The logo
+of anchor (`brand/generated/`) belongs to EvoCASLab on the same terms. The licences of this repository (MIT,
+Apache-2.0, CC BY 4.0) do not grant any right to use the name.
 
 **You may, without asking:**
 
