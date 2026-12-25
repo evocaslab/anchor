@@ -170,7 +170,8 @@ repos:
         stages: [pre-push]
 
 -   repo: local
-    # Rust hooks (the gate runs the same commands itself): fmt and clippy on commit, the rest on push.
+    # Rust hooks (the gate runs the same commands itself): fmt on commit; everything that compiles on push, because a new
+    # worktree builds every dependency cold (HQ practices/gate-tiers.md: no compiles at commit).
     hooks:
     -   id: cargo-fmt
         name: cargo fmt
@@ -184,6 +185,7 @@ repos:
         language: system
         files: \.(rs|toml)$|^Cargo\.lock$
         pass_filenames: false
+        stages: [pre-push]
     -   id: cargo-doc
         name: cargo doc
         entry: env RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
