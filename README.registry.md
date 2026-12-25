@@ -218,6 +218,12 @@ service and uses the pool, schema check, readiness probe and test databases. It 
 Copy the `skills/anchor` folder into your agent's skills directory (for Claude Code, `.claude/skills/`) to use it. This
 repo's own rules for agents are in [AGENTS.md](https://github.com/evocaslab/anchor/blob/v0.3.0/AGENTS.md).
 
+## How this is built
+
+Most of this code and documentation is written by AI coding agents (Claude Code and others) under the maintainer's
+direction. Changes pass the repository's automated checks before they land: tests, lints, secret and dependency scans.
+Not every line is reviewed by a person. The working rules are in [AGENTS.md](https://github.com/evocaslab/anchor/blob/v0.3.0/AGENTS.md).
+
 ## Security
 
 Report a vulnerability privately, as [SECURITY.md](https://github.com/evocaslab/anchor/blob/v0.3.0/SECURITY.md) says. The gate runs `cargo deny` over the
