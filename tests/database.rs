@@ -205,3 +205,49 @@ async fn a_pool_with_session_timeouts_sets_them_on_every_connection() {
     pool.close().await;
     db.cleanup().await.unwrap();
 }
+
+#[tokio::test]
+async fn schema_check_reads_prefixed_history_and_escapes_wildcards() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::migrated(&url, &MIGRATOR).await.unwrap();
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) \
+         VALUES (100, 'billing_init', true, '\\x00'::bytea, 1), \
+                (101, 'billingXother', true, '\\x00'::bytea, 1)",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    let status = anchor::schema_check(&db.pool, "billing_", 100, 100)
+        .await
+        .unwrap();
+    assert!(status.ok, "unexpected status: {status:?}");
+    assert_eq!(status.applied, 100);
+    assert_eq!(status.dirty, None);
+
+    let missing = anchor::schema_check(&db.pool, "missing_", 1, 10)
+        .await
+        .unwrap();
+    assert!(!missing.ok);
+    assert_eq!(missing.applied, 0);
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn schema_dump_is_deterministic_and_upgrade_macro_matches_snapshot() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::migrated(&url, &MIGRATOR).await.unwrap();
+    let first = anchor::schema_dump(&db.pool, "public").await.unwrap();
+    let second = anchor::schema_dump(&db.pool, "public").await.unwrap();
+    assert_eq!(first, second);
+    assert!(first.contains("notes.body"), "dump: {first}");
+    assert!(first.contains("users.email"), "dump: {first}");
+    assert!(!first.contains("_sqlx_migrations"), "dump: {first}");
+    db.cleanup().await.unwrap();
+
+    let empty_dir = std::env::temp_dir().join(format!("anchor_empty_migs_{}", std::process::id()));
+    std::fs::create_dir_all(&empty_dir).unwrap();
+    anchor::assert_upgrade_matches_snapshot!(&url, &empty_dir, &MIGRATOR, "public", &first);
+    let _ = std::fs::remove_dir_all(&empty_dir);
+}

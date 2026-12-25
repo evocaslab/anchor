@@ -1,6 +1,6 @@
 # Architecture
 
-Reviewed against the code on 2026-12-14.
+Reviewed against the code on 2026-12-25.
 
 `anchor` is a Rust library, not a service: the Postgres and sqlx basics every evocaslab service needs (the pool, the
 database URL, the error type, applying migrations and checking the schema version, throwaway test databases, and an
@@ -68,11 +68,13 @@ crate doc (`src/lib.rs:3-10`).
 - `src/error.rs`: `DbError` (`Sqlx`, `Migrate`, `Config`), `is_unique_violation`, `begin`. Must not know a consumer's
   error type; the consumer maps `DbError` and `SchemaError` itself.
 - `src/migrations.rs`: `migrate` (the release step), `head_version`, `check_schema` (version based, `SchemaError`),
-  `compare_versions`, `is_up`. Takes the consumer's `&'static Migrator`; embeds no migration of its own. The
-  migrator's table name joins the SQL only after `checked_table_name` accepts it as a plain identifier.
+  `compare_versions`, `schema_check` / `evaluate_prefixed_versions` (prefixed history for readiness, `SchemaStatus`),
+  `schema_dump`, `missing_columns` (contract-step check), `is_up`. Takes the consumer's `&'static Migrator`; embeds no
+  migration of its own. The migrator's table name joins the SQL only after `checked_table_name` accepts it as a plain
+  identifier.
 - `src/testing.rs` (feature `testing`, dev use only): `TestDb` (`from_template`, `migrated`, `empty`, `cleanup`, drop
-  on a helper thread), `admin_url_from_env`, `with_database`, `quote_ident`, `retry`. Depends on `pool` and
-  `migrations`, never the reverse.
+  on a helper thread), `admin_url_from_env`, `with_database`, `quote_ident`, `retry`, `upgrade_and_dump`, and
+  `assert_upgrade_matches_snapshot!`. Depends on `pool` and `migrations`, never the reverse.
 - Feature `testing` (`Cargo.toml`): adds the `testing` module and nothing to a production build; the crate's own tests
   enable it through a dev-dependency on itself.
 - `src/jobs.rs` (feature `jobs`): the queue as plain functions (`enqueue`, `enqueue_in`, `enqueue_unique`,

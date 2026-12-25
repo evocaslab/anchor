@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use anchor::SchemaError;
 use anchor::jobs::{backoff_ceiling, full_jitter, random_unit};
-use anchor::migrations::compare_versions;
+use anchor::migrations::{compare_versions, evaluate_prefixed_versions, missing_columns};
 use anchor::pool::normalize_url;
 use anchor::testing::{quote_ident, with_database};
 use proptest::prelude::*;
@@ -124,5 +124,38 @@ proptest! {
             }
             Err(other) => prop_assert!(false, "unexpected {other:?}"),
         }
+    }
+
+    /// `evaluate_prefixed_versions` is ok exactly when there is no failed row and the newest applied version is
+    /// inside `expected_min..=known_max`.
+    #[test]
+    fn prefixed_schema_check_matches_window_and_dirty(
+        expected_min in 0_i64..20,
+        known_max in 0_i64..20,
+        applied in proptest::collection::vec(1_i64..30, 0..10),
+        failed in proptest::collection::vec(1_i64..30, 0..5),
+    ) {
+        let status = evaluate_prefixed_versions("lib_", expected_min, known_max, &applied, &failed);
+        let newest = applied.iter().max().copied().unwrap_or(0);
+        let dirty = failed.iter().min().copied();
+        prop_assert_eq!(status.applied, newest);
+        prop_assert_eq!(status.dirty, dirty);
+        prop_assert_eq!(
+            status.ok,
+            dirty.is_none() && newest >= expected_min && newest <= known_max
+        );
+    }
+
+    /// A snapshot compared against itself has no missing columns, and missing columns are always sorted and unique.
+    #[test]
+    fn missing_columns_is_reflexive_and_sorted(
+        prev in proptest::collection::vec("[a-z]{1,6}\\.[a-z]{1,6}", 0..10),
+        head in proptest::collection::vec("[a-z]{1,6}\\.[a-z]{1,6}", 0..10),
+    ) {
+        let prev_dump = prev.iter().map(|c| format!("{c} text nullable")).collect::<Vec<_>>().join("\n");
+        let head_dump = head.iter().map(|c| format!("{c} text nullable")).collect::<Vec<_>>().join("\n");
+        prop_assert!(missing_columns(&prev_dump, &prev_dump).is_empty());
+        let missing = missing_columns(&prev_dump, &head_dump);
+        prop_assert!(missing.windows(2).all(|w| w[0] < w[1]));
     }
 }
