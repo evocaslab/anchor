@@ -27,7 +27,7 @@ SUPPRESSION: Final = re.compile(
 )
 REASON: Final = re.compile(r"\s(--|-|—)\s+\S|\sbecause\s|\sreason:")
 ASSERTION: Final = re.compile(r"\bassert\b|\bassert_\w*!?\(|\bexpect\(|\bassert[A-Z]\w*\(")
-TEST_CASE: Final = re.compile(r"^\s*(def test_|async def test_|#\[test\]|#\[tokio::test\]|\s*(it|test)\()")
+TEST_CASE: Final = re.compile(r"^\s*(def test_|async def test_|#\[(tokio::)?test\b|\s*(it|test)\()")
 TIMEOUT: Final = re.compile(r"timeout\w*\W{1,4}(\d+)", re.IGNORECASE)
 GATE_FILES: Final = re.compile(r"(^|/)(\.pre-commit-config\.yaml|justfile|[\w-]+\.just|gate\.sh|\.github/.*\.ya?ml)$")
 IGNORED: Final = re.compile(
@@ -106,7 +106,9 @@ def _count_findings(path: str, added: list[str], removed: list[str]) -> list[Fin
     found: list[Finding] = []
     for label, pattern in (("assertions removed", ASSERTION), ("test cases removed", TEST_CASE)):
         lost = sum(bool(pattern.search(x)) for x in removed) - sum(bool(pattern.search(x)) for x in added)
-        if lost > 0 and _is_test_path(path):
+        # Rust keeps unit tests beside the code, so a lost test case counts in any `.rs` file.
+        inline = pattern is TEST_CASE and path.endswith(".rs")
+        if lost > 0 and (inline or _is_test_path(path)):
             found.append(Finding(path, label, f"net {lost} fewer"))
     return found
 

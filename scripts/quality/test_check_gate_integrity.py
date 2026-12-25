@@ -72,6 +72,21 @@ def test_a_deleted_test_file_is_found() -> None:
     assert kinds(text) == {"assertions removed", "test cases removed"}
 
 
+@pytest.mark.parametrize("marker", ["#[test]", "#[tokio::test]", '#[tokio::test(flavor = "multi_thread")]'])
+def test_an_inline_rust_test_removed_from_src_is_found(marker: str) -> None:
+    text = diff("src/a.rs", [f"    {marker}", "    fn a() {}"], [])
+    assert kinds(text) == {"test cases removed"}
+
+
+def test_a_deleted_src_file_with_tests_is_found() -> None:
+    text = "\n".join(["--- a/src/a.rs", "+++ /dev/null", "@@ -1,2 +0,0 @@", "-#[test]", "-fn a() {}"])
+    assert kinds(text) == {"test cases removed"}
+
+
+def test_an_inline_rust_test_that_stays_is_not_flagged() -> None:
+    assert not scan(diff("src/a.rs", ["    #[test]", "    fn a() {}"], ["    #[test]", "    fn b() {}"]))
+
+
 def test_reason_trailer_is_recognised() -> None:
     assert REASON_TRAILER.search("fix: x\n\nGate-change: flaky on CI, tracked in B-1\n")
     assert not REASON_TRAILER.search("fix: Gate-change mentioned in passing\n")
