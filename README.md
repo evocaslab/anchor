@@ -5,36 +5,23 @@
   <img alt="anchor logo" src="brand/generated/wordmark.svg" height="56">
 </picture>
 
-anchor is a Rust library with the PostgreSQL and sqlx basics for Rust services that use sqlx.
+anchor is a Rust library for services that keep data in PostgreSQL through [sqlx](https://github.com/launchbadge/sqlx).
+It holds the parts such services otherwise copy from each other:
 
-Status: beta. Releases are tagged `v0.x`, so a minor version may break the API; [CHANGELOG.md](CHANGELOG.md) marks
-such a change with a **Migration** line.
+- `connect`: a connection pool with timeouts, for the usual forms of a PostgreSQL URL.
+- `check_schema`: at start, is the database missing a migration this binary needs? A newer database passes, so a
+  rolling deploy works.
+- `is_up`: does the database answer within a limit, for a readiness route.
+- `testing::TestDb`: a throwaway database per test (feature `testing`).
+- [Job queue](#job-queue): background work saved in the same transaction as your own change, with retries (feature
+  `jobs`).
 
-- **What.** A connection pool, URL handling, migrations, a version-based schema check, a readiness probe, throwaway
-  test databases and an optional [job queue](#job-queue) (feature `jobs`).
-- **Why.** It applies no schema and maps no errors of its own, so any sqlx service can use it. The schema check
-  compares versions, not counts, so a database ahead of the binary (rolling deploy) passes. The reasons behind design
-  choices are in the [decision records](docs/decisions/).
-- **How.** Add `evocaslab-anchor` under the key `anchor` (see
-  [Install](#install)), then call `anchor::connect` and `anchor::check_schema`.
+sqlx itself already opens pools and applies migrations. If that is all you need, use it alone. anchor writes none of
+your tables or queries.
 
-Part of [evocaslab](https://github.com/evocaslab). The sources of a docs site are in `docs/site/`; it is not
-published yet, so read the API with `cargo doc --open` or on [docs.rs](https://docs.rs/evocaslab-anchor).
-
-## In plain words
-
-Every backend service that stores data in PostgreSQL needs the same basic plumbing: opening a pool of database
-connections, checking that tables are up to date, and running background tasks safely. **anchor** is a small Rust
-library that packages these shared building blocks so teams do not have to copy-paste connection setup, migration
-checks, throwaway test databases, or retry logic between services. You keep full control over your own tables and SQL
-queries, while anchor handles connecting reliably, verifying the database version at startup, and optionally queuing
-background work in the same database. It is built for Rust developers using `sqlx` and PostgreSQL who want safe,
-consistent database setup out of the box without adopting a heavy framework.
-
-**Example:** When a web service starts up, it calls `anchor::connect` to open its database connections and
-`anchor::check_schema` to make sure the database is not missing a migration; if a request also needs to send a report
-later, `jobs::enqueue_in` saves that task in the same transaction so it still runs with automatic retries even if the
-server restarts.
+Status: beta. While the version is `0.x`, a minor version may break the API; [CHANGELOG.md](CHANGELOG.md) marks such a
+change with a **Migration** line. API: [docs.rs](https://docs.rs/evocaslab-anchor). Reasons behind the design:
+[decision records](docs/decisions/). Part of [evocaslab](https://github.com/evocaslab).
 
 ## Install
 
@@ -45,6 +32,10 @@ there (the first is 0.3.0):
 ```toml
 [dependencies]
 anchor = { version = "0.3.0", package = "evocaslab-anchor" }
+sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
+
+[dev-dependencies]
+anchor = { version = "0.3.0", package = "evocaslab-anchor", features = ["testing"] }
 ```
 
 Or a git dependency pinned to a tag, never a branch (`Cargo.lock` records the commit):
@@ -52,10 +43,6 @@ Or a git dependency pinned to a tag, never a branch (`Cargo.lock` records the co
 ```toml
 [dependencies]
 anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.3.0", package = "evocaslab-anchor" }
-sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
-
-[dev-dependencies]
-anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.3.0", package = "evocaslab-anchor", features = ["testing"] }
 ```
 
 Tags up to `v0.2.0` still name the package `anchor`: drop the `package` key when you pin one of them.
@@ -186,7 +173,7 @@ A fix needed in the library is a branch here and a new patch release, never a `[
 just setup-all   # tools, hooks (needs rustup; cargo-deny, -shear, -semver-checks via `cargo install --locked`)
 just q-fast      # edit loop
 just q-check     # full gate: fmt, clippy -D warnings, doc, tests, cargo-shear, cargo-deny, script checks
-just release 0.2.0        # on a clean main with a green gate: tag v0.2.0 (add `push` to push it)
+just release X.Y.Z        # on a clean main with a green gate: tag vX.Y.Z (add `push` to push it)
 ```
 
 The public API is the exported items, the cargo features and the config keys. `just q-semver` checks it against the
