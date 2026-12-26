@@ -11,7 +11,7 @@ default_stages: [pre-commit]
 
 repos:
 -   repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.15
+    rev: 0.14.0
     hooks:
     -   id: uv-lock
 
@@ -49,7 +49,7 @@ repos:
 
 -   repo: https://github.com/fsfe/reuse-tool
     # Every file has a licence and a copyright holder (REUSE.toml).
-    rev: v6.2.0
+    rev: v6.3.0
     hooks:
     -   id: reuse
 
@@ -96,7 +96,7 @@ repos:
 
 -   repo: https://github.com/astral-sh/ruff-pre-commit
     # Ruff version.
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
     -   id: ruff-check
         # Run the linter.
