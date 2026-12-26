@@ -63,7 +63,7 @@ jobs:
         run: uvx prek run dev-flow --all-files
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
-          tool: just,cargo-deny
+          tool: just,cargo-deny,cargo-shear
       - name: Install the script tooling
         run: uv sync --all-groups --locked
       - name: Run the gate
