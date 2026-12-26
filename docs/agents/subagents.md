@@ -1,8 +1,8 @@
 # Subagents and the local model
 
 Reasoning, tiers and tested models: HQ
-[subagents-and-context](https://github.com/evocaslab/hq/blob/main/practices/subagents-and-context.md) and
-[local-llm](https://github.com/evocaslab/hq/blob/main/practices/local-llm.md). This page is the binding short version.
+`practices/subagents-and-context.md` and
+`practices/local-llm.md`. This page is the binding short version.
 
 ## Brief footer for agents that implement or land work
 
