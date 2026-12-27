@@ -19,6 +19,7 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 
 - `run_worker` drops a job whose lease ran out because the database could not be reached. Before, it kept running the
   job next to the worker that had taken it over.
+- `run_worker` refuses two handlers of the same kind (`DbError::Config`). Before, the second one was never called.
 
 ## [0.3.0] - 2026-12-14
 

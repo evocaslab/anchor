@@ -89,8 +89,8 @@ enum Outcome {
 /// parallel work.
 ///
 /// # Errors
-/// [`DbError::Config`] for no handlers or unusable timings, and a database error when the first heartbeat fails.
-/// Later database errors are logged and retried: an outcome that cannot be recorded comes back with the lease.
+/// [`DbError::Config`] for no handlers, two handlers of one kind or unusable timings, and a database error when the
+/// first heartbeat fails. Later database errors are logged and retried: an outcome that cannot be recorded comes back with the lease.
 pub async fn run_worker(
     pool: &PgPool,
     handlers: &[Box<dyn Handler>],
@@ -102,6 +102,13 @@ pub async fn run_worker(
         return Err(DbError::Config("the worker has no handler".to_owned()));
     }
     let kinds: Vec<&str> = handlers.iter().map(|handler| handler.kind()).collect();
+    for (index, kind) in kinds.iter().enumerate() {
+        if kinds.iter().take(index).any(|earlier| earlier == kind) {
+            return Err(DbError::Config(format!(
+                "two handlers run jobs of the kind {kind:?}: give each handler its own kind"
+            )));
+        }
+    }
     let worker = config.worker_id.as_str();
     let mut stop = pin!(stop);
     jobs::heartbeat(pool, worker).await?;
