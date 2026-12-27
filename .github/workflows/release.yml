@@ -6,6 +6,8 @@
 # A failed check or publish leaves no release. Run it again for an existing tag: `gh workflow run release.yml --ref vX.Y.Z`.
 # The `notes` job below writes the same section again (it predates the reusable workflow doing it).
 # Keep the file name: the crates.io trusted publisher names it.
+# The pin is a commit of that repo's main, with no trailing comment on purpose: `tierline check` treats a bump as
+# pin-only only without a non-version comment, else every Dependabot bump ages the dev-flow model and fails the gate.
 name: release
 
 on:
@@ -21,7 +23,7 @@ concurrency:
 
 jobs:
   release:
-    uses: evocaslab/.github/.github/workflows/rust-lib-release.yml@33efac8d80b14f9350d543b8840c7bd86a48dc83 # main
+    uses: evocaslab/.github/.github/workflows/rust-lib-release.yml@33efac8d80b14f9350d543b8840c7bd86a48dc83
     permissions:
       contents: write # the GitHub release
       id-token: write # crates.io trusted publishing (OIDC), used while there is no token secret
