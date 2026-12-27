@@ -15,6 +15,11 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 - `REUSE.toml` and `reuse lint` in the gate, `TRADEMARKS.md` (name policy) and `CONTRIBUTING.md` (DCO sign-off); docs
   are CC BY 4.0 (licence option B).
 
+### Fixed
+
+- `run_worker` drops a job whose lease ran out because the database could not be reached. Before, it kept running the
+  job next to the worker that had taken it over.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

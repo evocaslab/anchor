@@ -6,7 +6,7 @@ use std::pin::{Pin, pin};
 use std::time::Duration;
 
 use sqlx::PgPool;
-use tokio::time::{Interval, MissedTickBehavior, interval, sleep};
+use tokio::time::{Instant, Interval, MissedTickBehavior, interval, sleep, timeout};
 
 use crate::error::DbError;
 use crate::jobs::{self, AfterFailure, Backoff, Job, JobError};
@@ -21,8 +21,9 @@ pub type HandlerFuture<'a> = Pin<Box<dyn Future<Output = Result<(), JobError>> +
 ///
 /// A job may run more than once (an expired lease, a retry after a failure that happened after the effect), so the
 /// effect must be idempotent: key it by the job's id or a key in the payload. The future is dropped when the lease is
-/// lost or the grace period of a stop runs out, and it must not block its thread, or the lease is not renewed. A panic
-/// is not caught: it ends [`run_worker`], and the job comes back when its lease expires.
+/// lost (also when it runs out because the database cannot be reached) or the grace period of a stop runs out, and it
+/// must not block its thread, or the lease is not renewed. A panic is not caught: it ends [`run_worker`], and the job
+/// comes back when its lease expires.
 pub trait Handler: Send + Sync {
     /// The `kind` this handler serves.
     fn kind(&self) -> &'static str;
@@ -210,19 +211,46 @@ async fn beat_logged(pool: &PgPool, worker: &str) {
     }
 }
 
-/// Renews the lease of job `id` and the heartbeat; returns only when the lease is lost.
+/// Renews the lease of job `id` and the heartbeat; returns only when the lease is lost: another worker holds it, or it
+/// ran out because no renewal got through in time.
 async fn keep_lease(pool: &PgPool, config: &WorkerConfig, id: i64, beat: &mut Interval) {
     let mut renew = interval(config.lease / 3);
     renew.set_missed_tick_behavior(MissedTickBehavior::Delay);
     renew.reset();
+    let mut held_since = Instant::now();
+    loop {
+        // The limit also ends a renewal that hangs on a dead connection.
+        let left = config.lease.saturating_sub(held_since.elapsed());
+        match timeout(left, renewed(pool, config, id, beat, &mut renew)).await {
+            Ok(Some(since)) => held_since = since,
+            Ok(None) => return,
+            Err(_) => {
+                tracing::warn!(job = id, "the lease ran out before it could be renewed");
+                return;
+            }
+        }
+    }
+}
+
+/// Beats until the lease of job `id` is renewed: the moment just before the renewal was asked for, or `None` when
+/// this worker no longer holds the lease. A renewal that fails is tried again at the next tick.
+async fn renewed(
+    pool: &PgPool,
+    config: &WorkerConfig,
+    id: i64,
+    beat: &mut Interval,
+    renew: &mut Interval,
+) -> Option<Instant> {
     loop {
         tokio::select! {
             _ = beat.tick() => beat_logged(pool, &config.worker_id).await,
-            _ = renew.tick() => match jobs::extend(pool, id, &config.worker_id, config.lease).await {
-                Ok(true) => {}
-                Ok(false) => return,
-                Err(error) => tracing::warn!(%error, "lease renewal failed"),
-            },
+            _ = renew.tick() => {
+                let asked = Instant::now();
+                match jobs::extend(pool, id, &config.worker_id, config.lease).await {
+                    Ok(held) => return held.then_some(asked),
+                    Err(error) => tracing::warn!(%error, "lease renewal failed"),
+                }
+            }
         }
     }
 }
