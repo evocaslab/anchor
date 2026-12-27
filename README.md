@@ -40,10 +40,14 @@ anchor = { version = "0.3.0", package = "evocaslab-anchor", features = ["testing
 
 Or a git dependency pinned to a tag, never a branch (`Cargo.lock` records the commit):
 
+<!-- dossier:readme-install:start -->
+
 ```toml
 [dependencies]
-anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.3.0", package = "evocaslab-anchor" }
+anchor = { package = "evocaslab-anchor", git = "https://github.com/evocaslab/anchor", tag = "v0.3.0" }
 ```
+
+<!-- dossier:readme-install:end -->
 
 Tags up to `v0.2.0` still name the package `anchor`: drop the `package` key when you pin one of them.
 
@@ -195,7 +199,8 @@ Who uses the library for what: [docs/use-cases.md](docs/use-cases.md); what it d
 [docs/brand.md](docs/brand.md), with the values in [brand/brand.yaml](brand/brand.yaml).
 
 crates.io shows [README.registry.md](README.registry.md), a generated copy of this file with absolute links. After a
-README or version change run `dossier registry --write` (the `dossier` hook fails while the copy is stale).
+README or version change run `dossier readme --write` (the git install block above), then `dossier registry --write`
+(the `dossier` hooks fail while either is stale).
 
 ## Use with AI agents
 

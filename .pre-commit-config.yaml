@@ -105,11 +105,16 @@ repos:
         # Run the formatter.
 
 -   repo: https://github.com/evocaslab/dossier
-    # README.registry.md (the crate's readme on crates.io) is current. Pinned by the commit of the release tag. After a
-    # README or version change: `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
-    rev: 5e5e867929dd35df14f7c1c9513810d527a18dbe # v0.5.0
+    # The README install block and README.registry.md (the crate's readme on crates.io) are current. Pinned by the commit
+    # of the release tag. After a README or version change, with `uvx --from git+https://github.com/evocaslab/dossier@<this
+    # rev>`: `dossier readme --write`, then `dossier registry --write`.
+    rev: 862b649525e87a2fe2a96c5c68a995b31f461c16 # v0.7.0
     hooks:
     -   id: dossier
+        name: dossier readme-current
+        args: [readme-current]
+    -   id: dossier
+        name: dossier registry
         args: [registry]
 
 -   repo: local
