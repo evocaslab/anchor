@@ -39,7 +39,8 @@ This file holds only what is specific to this repo; it wins where the two differ
    and say so in the question). Rules: the HQ practice "maintainer-questions".
    A step only the maintainer can do (deploy, publish, login) is an issue with the label `manual-action`, never only
    a line in chat.
-5. `just q-fast` while editing; `just q-check` (the full gate) before calling it done.
+5. `just q-fast` while editing; the full gate (`just q-check`) runs on hosted CI ("Development flow" below), and the
+   work is done when its `gate` job passed.
 6. Land (below) and report what landed and which checks ran.
 
 ## Tasks live in HQ
@@ -78,9 +79,13 @@ an item file. The reasons: the HQ practice "tasks-in-hq".
 - Development flow: this repo follows HQ `practices/dev-flow.md`
   (kind: shared library; tiers T0 to T4, release by tag `vX.Y.Z`); its path is the Atlas model
   `docs/architecture/dev-flow/`.
-- T0 commit: the `prek` commit hooks (nothing that compiles: clippy runs on push). T1 push: `just q-gate-bg`, advisory. T2 landing: `just q-check` on the branch
-  merged with `origin/main`, run by the maintainer's ship command, which updates main. T3 after merge: `check.yml` on
-  `main`. T4 nightly: `.github/workflows/nightly.yml` (the gate and a whole-history secret scan, daily). A red T3 or T4 blocks a deploy and a release tag, never a landing.
+- This repo is public, so the heavy gate runs on hosted CI, not on the machine (HQ
+  `practices/gate-tiers.md#public-repos-gate-on-hosted-ci`); HQ's command guard refuses a local `just q-check` or
+  `q-gate-bg`.
+- T0 commit: the `prek` commit hooks (nothing that compiles). T1 push: the push hooks CI does not run, advisory.
+  T2 landing: `hq repos-ship evocaslab/anchor <branch>` opens a pull request and merges it once the required job `gate`
+  (`just q-check` in `check.yml`) passed; read a failure with `gh run view --log-failed`. T3 after merge: `check.yml`
+  on `main`. T4 nightly: `.github/workflows/nightly.yml` (the gate and a whole-history secret scan, daily). A red T3 or T4 blocks a deploy and a release tag, never a landing.
 - A refusal at commit or landing is fixed at its cause on the branch, then run again. Never `--no-verify` or `SKIP=`,
   never a hand-written push to main; a weakened gate needs a `Gate-change:` line.
 - WIP is committed and pushed to the work branch too. An unlanded or WIP branch merges `origin/main` first, then
@@ -204,5 +209,5 @@ from the text above, this section wins.
 - Boundaries (HQ `practices/service-boundaries.md`): the
   README's "Words" section says what a term means in the library versus in its callers; extend it with a new term, and
   do not split the crate.
-- Run the gate as a background job with `just q-gate-bg` and read it with `just q-gate-result`, never a hand-rolled
-  `just q-check > log; tail` chain (HQ `practices/prepared-commands.md`).
+- Run the ship as a background job and wait for its notice; never poll CI in a shell loop
+  (HQ `practices/prepared-commands.md`).
