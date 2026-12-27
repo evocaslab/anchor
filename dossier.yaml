@@ -19,5 +19,8 @@ parts:
     exempt: one maintainer and no outside contributions yet; the README Develop section covers setup
   agents:
     present: [AGENTS.md, skills/anchor/SKILL.md]
+readme: # the git install line, written by `dossier readme --write`; a version bump changes it
+  blocks: [install]
+  repo: evocaslab/anchor
 boundaries: # the module rules of ARCHITECTURE.md (also tests/architecture.rs), checked without a build
   cmd: [bash, scripts/boundaries.sh]
