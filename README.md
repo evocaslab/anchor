@@ -5,6 +5,12 @@
   <img alt="anchor logo" src="brand/generated/wordmark.svg" height="56">
 </picture>
 
+<!-- dossier:readme-badges:start -->
+
+[![CI](https://github.com/evocaslab/anchor/actions/workflows/check.yml/badge.svg)](https://github.com/evocaslab/anchor/actions/workflows/check.yml) [![Release](https://img.shields.io/github/v/release/evocaslab/anchor)](https://github.com/evocaslab/anchor/releases/latest) [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](https://github.com/evocaslab/anchor/blob/HEAD/LICENSE) ![MSRV 1.94](https://img.shields.io/badge/MSRV-1.94-blue)
+
+<!-- dossier:readme-badges:end -->
+
 anchor is a Rust library for services that keep data in PostgreSQL through [sqlx](https://github.com/launchbadge/sqlx).
 It holds the parts such services otherwise copy from each other:
 
