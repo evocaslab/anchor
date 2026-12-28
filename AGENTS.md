@@ -146,7 +146,7 @@ git worktree add -b <type>/<short-name> .worktrees/<short-name> origin/main
 
 - Single Rust crate: `Cargo.toml`, `src/` (library modules), `sql/` (queue table template), and `tests/*.rs`
   (`tests/practices.rs`, `tests/architecture.rs`, `tests/properties.rs`, `tests/database.rs`, `tests/jobs.rs`, plus
-  `tests/migrations/` fixtures). The root `pyproject.toml` holds only the tooling for repo scripts (`scripts/` and
+  `tests/migrations/` and `tests/migrations_prefixed/` fixtures). The root `pyproject.toml` holds only the tooling for repo scripts (`scripts/` and
   `tests/*.py`), with no Python packages.
 - `justfile` imports one module per area from `just/<module>.just`; recipes are `<prefix>-<action>`
   with a one-line comment above. Longer shell goes to `scripts/<module>/`.

@@ -10,6 +10,7 @@
 //! [`TestDb::cleanup`] drops the database; [`Drop`] does the same best effort (a helper thread, so it also works
 //! inside a runtime, and capped at a few seconds) for tests that panic. A killed run's databases go with its throwaway server.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -270,6 +271,59 @@ impl Drop for TestDb {
         })
         .join();
     }
+}
+
+async fn upgrade_and_dump_in(
+    pool: &PgPool,
+    from_dir: &Path,
+    head: &'static Migrator,
+    schema: &str,
+) -> Result<String, TestDbError> {
+    let base = Migrator::new(from_dir).await.map_err(DbError::from)?;
+    base.run(pool).await.map_err(DbError::from)?;
+    crate::migrations::migrate(pool, head).await?;
+    Ok(crate::migrations::schema_dump(pool, schema).await?)
+}
+
+/// Builds a throwaway database, applies the migrations in `from_dir` (for example the migration files extracted
+/// from a previous release tag with `git archive <tag> migrations | tar -x -C <dir>` or `git show`), applies
+/// `head`, and returns the deterministic [`crate::migrations::schema_dump`] of `schema`.
+///
+/// The throwaway database is cleaned up before returning.
+///
+/// # Errors
+/// The server is unreachable, reading `from_dir` fails, a migration fails, or dumping the schema fails.
+pub async fn upgrade_and_dump(
+    admin_url: &str,
+    from_dir: &Path,
+    head: &'static Migrator,
+    schema: &str,
+) -> Result<String, TestDbError> {
+    let db = TestDb::empty(admin_url).await?;
+    let dump = upgrade_and_dump_in(&db.pool, from_dir, head, schema).await;
+    let cleanup = db.cleanup().await;
+    match (dump, cleanup) {
+        (Ok(text), Ok(())) => Ok(text),
+        (Err(err), _) | (Ok(_), Err(err)) => Err(err),
+    }
+}
+
+/// Asserts that migrating a throwaway database from `from_dir` to `head` matches the committed `snapshot`.
+///
+/// Arguments: `(admin_url, from_dir, head_migrator, schema, expected_snapshot)`.
+#[macro_export]
+macro_rules! assert_upgrade_matches_snapshot {
+    ($admin_url:expr, $from_dir:expr, $head:expr, $schema:expr, $snapshot:expr $(,)?) => {{
+        let actual = $crate::testing::upgrade_and_dump($admin_url, $from_dir, $head, $schema)
+            .await
+            .unwrap_or_else(|err| panic!("upgrade_and_dump failed: {err}"));
+        let expected: &str = $snapshot;
+        assert_eq!(
+            actual.trim_end(),
+            expected.trim_end(),
+            "upgraded schema dump does not match committed head snapshot"
+        );
+    }};
 }
 
 #[cfg(test)]
