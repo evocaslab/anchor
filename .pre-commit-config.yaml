@@ -108,7 +108,7 @@ repos:
     # The README install block and README.registry.md (the crate's readme on crates.io) are current. Pinned by the commit
     # of the release tag. After a README or version change, with `uvx --from git+https://github.com/evocaslab/dossier@<this
     # rev>`: `dossier readme --write`, then `dossier registry --write`.
-    rev: c6aa9bea371e5265d5a2296a58b21d588061245a # v0.8.1
+    rev: 019d5f4f6b23641d29b4f9daafc6d702f7a486a6 # v0.8.2
     hooks:
     -   id: dossier
         name: dossier readme-current
