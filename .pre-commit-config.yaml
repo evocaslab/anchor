@@ -114,6 +114,7 @@ repos:
         name: dossier readme-current
         args: [readme-current]
     -   id: dossier
+        alias: dossier-registry
         name: dossier registry
         args: [registry]
 
@@ -145,6 +146,7 @@ repos:
         additional_dependencies: ["evocaslab-tierline==0.5.0"]
         files: ^docs/backlog/B-[^/]*\.md$
     -   id: gate-integrity-tests
+        alias: gate-tests
         # Tests of check_gate_integrity.py (just q-integrity; HQ practices/review-lenses.md, "Gate integrity").
         name: gate integrity tests
         entry: scripts/quality/test_check_gate_integrity.py
