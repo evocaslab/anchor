@@ -5,6 +5,7 @@
 //! [`check_schema`] at start and refuses to run on a database that is not at its head
 //! (the org's `db-migrations` practice).
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use sqlx::PgPool;
@@ -160,6 +161,155 @@ pub async fn check_schema(pool: &PgPool, migrator: &'static Migrator) -> Result<
     compare_versions(&embedded_versions(migrator), &applied, &failed)
 }
 
+/// Status of a prefixed migration history reported by [`schema_check`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchemaStatus {
+    /// Migration description prefix that was checked.
+    pub prefix: String,
+    /// Newest successfully applied version matching `prefix` (`0` when none).
+    pub applied: i64,
+    /// Lowest version this build can run against.
+    pub expected_min: i64,
+    /// Highest version this build knows about.
+    pub known_max: i64,
+    /// Whether `applied` satisfies `expected_min <= applied <= known_max` with no failed rows.
+    pub ok: bool,
+    /// Lowest failed migration version matching `prefix`, if any.
+    pub dirty: Option<i64>,
+}
+
+/// Escapes SQL `LIKE` wildcards (`\`, `%`, `_`) in `prefix` and appends `%`.
+fn escape_like_prefix(prefix: &str) -> String {
+    let mut pattern = String::with_capacity(prefix.len() + 1);
+    for ch in prefix.chars() {
+        if matches!(ch, '\\' | '%' | '_') {
+            pattern.push('\\');
+        }
+        pattern.push(ch);
+    }
+    pattern.push('%');
+    pattern
+}
+
+/// Evaluates [`schema_check`] on plain lists of versions matching `prefix`: `applied` versions with `success`,
+/// `failed` versions without.
+#[must_use]
+pub fn evaluate_prefixed_versions(
+    prefix: &str,
+    expected_min: i64,
+    known_max: i64,
+    applied: &[i64],
+    failed: &[i64],
+) -> SchemaStatus {
+    let dirty = failed.iter().min().copied();
+    let newest = applied.iter().max().copied().unwrap_or(0);
+    let ok = dirty.is_none() && newest >= expected_min && newest <= known_max;
+    SchemaStatus {
+        prefix: prefix.to_owned(),
+        applied: newest,
+        expected_min,
+        known_max,
+        ok,
+        dirty,
+    }
+}
+
+/// Read-only check of a library's prefixed migration history inside `_sqlx_migrations`.
+///
+/// Matches rows whose `description` starts with `prefix` (SQL `LIKE` wildcards in `prefix` are escaped), then
+/// reports the newest applied version and whether it lies in `expected_min..=known_max` with no failed row.
+/// Intended for a service's readiness response body, one entry per library.
+///
+/// # Errors
+/// [`DbError`] when the database query fails.
+pub async fn schema_check(
+    pool: &PgPool,
+    prefix: &str,
+    expected_min: i64,
+    known_max: i64,
+) -> Result<SchemaStatus, DbError> {
+    let exists: bool = sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")
+        .fetch_one(pool)
+        .await?;
+    if !exists {
+        return Ok(evaluate_prefixed_versions(
+            prefix,
+            expected_min,
+            known_max,
+            &[],
+            &[],
+        ));
+    }
+    let rows: Vec<(i64, bool)> = sqlx::query_as(
+        "SELECT version, success FROM _sqlx_migrations WHERE description LIKE $1 ESCAPE '\\'",
+    )
+    .bind(escape_like_prefix(prefix))
+    .fetch_all(pool)
+    .await?;
+    let applied: Vec<i64> = rows.iter().filter(|(_, ok)| *ok).map(|(v, _)| *v).collect();
+    let failed: Vec<i64> = rows
+        .iter()
+        .filter(|(_, ok)| !*ok)
+        .map(|(v, _)| *v)
+        .collect();
+    Ok(evaluate_prefixed_versions(
+        prefix,
+        expected_min,
+        known_max,
+        &applied,
+        &failed,
+    ))
+}
+
+/// Returns a deterministic plain-text snapshot of the columns in `schema`, excluding `_sqlx_migrations`.
+///
+/// Each line has the form `<table>.<column> <data_type> <nullable|not_null>`, sorted by table and column name.
+///
+/// # Errors
+/// [`DbError`] when querying `information_schema.columns` fails.
+pub async fn schema_dump(pool: &PgPool, schema: &str) -> Result<String, DbError> {
+    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT table_name::text, column_name::text, data_type::text, is_nullable::text \
+         FROM information_schema.columns \
+         WHERE table_schema = $1 AND table_name <> '_sqlx_migrations' \
+         ORDER BY table_name, column_name",
+    )
+    .bind(schema)
+    .fetch_all(pool)
+    .await?;
+    let mut lines = Vec::with_capacity(rows.len());
+    for (table, column, data_type, is_nullable) in rows {
+        let nullability = if is_nullable == "YES" {
+            "nullable"
+        } else {
+            "not_null"
+        };
+        lines.push(format!("{table}.{column} {data_type} {nullability}"));
+    }
+    Ok(lines.join("\n"))
+}
+
+/// Returns the `table.column` identifiers present in `previous` that are missing from `head`, sorted and
+/// deduplicated.
+///
+/// Reads the line format emitted by [`schema_dump`] (`<table>.<column> <type> <nullability>`); blank lines and
+/// `#` comments are ignored. Use this in a contract-step test to verify a minor release keeps every column the
+/// previous release's code reads.
+#[must_use]
+pub fn missing_columns(previous: &str, head: &str) -> Vec<String> {
+    let parse_cols = |dump: &str| -> BTreeSet<String> {
+        dump.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .filter_map(|line| line.split_whitespace().next())
+            .map(str::to_owned)
+            .collect()
+    };
+    let needed = parse_cols(previous);
+    let available = parse_cols(head);
+    needed.difference(&available).cloned().collect()
+}
+
 /// Whether the database answers `SELECT 1` within `limit`; for a readiness probe (`keel::health::Check::new("database", is_up(..).await)`).
 pub async fn is_up(pool: &PgPool, limit: Duration) -> bool {
     matches!(
@@ -170,7 +320,14 @@ pub async fn is_up(pool: &PgPool, limit: Duration) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::checked_table_name;
+    use super::{checked_table_name, escape_like_prefix};
+
+    #[test]
+    fn like_prefix_escapes_wildcards() {
+        assert_eq!(escape_like_prefix("billing_"), "billing\\_%");
+        assert_eq!(escape_like_prefix("a%b\\c"), "a\\%b\\\\c%");
+        assert_eq!(escape_like_prefix(""), "%");
+    }
 
     #[test]
     fn a_plain_or_schema_qualified_table_name_passes() {

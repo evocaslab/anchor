@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::fmt;
 use std::time::Duration;
 
-use anchor::migrations::compare_versions;
+use anchor::migrations::{compare_versions, evaluate_prefixed_versions, missing_columns};
 use anchor::pool::{DEFAULT_IDLE_TIMEOUT, DEFAULT_MAX_LIFETIME, normalize_url};
 use anchor::testing::{quote_ident, retry, with_database};
 use anchor::{DbError, PoolConfig, SchemaError, connect_options};
@@ -214,6 +214,55 @@ fn a_failed_row_is_dirty_before_anything_else() {
         compare_versions(&[1, 2, 3], &[1], &[3, 2]),
         Err(SchemaError::Dirty { version: 2 })
     ));
+}
+
+#[test]
+fn prefixed_schema_check_reports_window_and_dirty_state() {
+    let ok = evaluate_prefixed_versions("billing_", 2, 4, &[1, 2, 3], &[]);
+    assert!(ok.ok);
+    assert_eq!(ok.prefix, "billing_");
+    assert_eq!(ok.applied, 3);
+    assert_eq!(ok.dirty, None);
+
+    let behind = evaluate_prefixed_versions("billing_", 2, 4, &[1], &[]);
+    assert!(!behind.ok);
+    assert_eq!(behind.applied, 1);
+
+    let ahead = evaluate_prefixed_versions("billing_", 2, 4, &[1, 5], &[]);
+    assert!(!ahead.ok);
+    assert_eq!(ahead.applied, 5);
+
+    let dirty = evaluate_prefixed_versions("billing_", 1, 4, &[1, 2], &[4, 2]);
+    assert!(!dirty.ok);
+    assert_eq!(dirty.dirty, Some(2));
+
+    let empty = evaluate_prefixed_versions("billing_", 1, 4, &[], &[]);
+    assert!(!empty.ok);
+    assert_eq!(empty.applied, 0);
+}
+
+#[test]
+fn contract_check_finds_columns_dropped_from_head() {
+    let previous = "\
+# columns read by previous release
+users.id bigint not_null
+users.email text not_null
+
+notes.body text nullable
+";
+    let expanded = "\
+notes.body text nullable
+notes.title text nullable
+users.email text not_null
+users.id bigint not_null
+";
+    assert_eq!(missing_columns(previous, expanded), [] as [String; 0]);
+
+    let broken = "\
+notes.body text nullable
+users.id bigint not_null
+";
+    assert_eq!(missing_columns(previous, broken), vec!["users.email"]);
 }
 
 // errors

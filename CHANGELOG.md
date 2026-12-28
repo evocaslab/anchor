@@ -12,6 +12,13 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 
 ### Added
 
+- `migrations`: `schema_check(pool, prefix, expected_min, known_max)` and `evaluate_prefixed_versions` returning
+  `SchemaStatus` for prefixed migration histories in `_sqlx_migrations` (escaping SQL `LIKE` wildcards);
+  `schema_dump(pool, schema)` for deterministic column snapshots (excluding `_sqlx_migrations`); `missing_columns` for
+  contract-step checks between releases.
+- Feature `testing`: `upgrade_and_dump(admin_url, from_dir, head, schema)` and the
+  `assert_upgrade_matches_snapshot!` macro to verify upgrades from a previous release tag's migrations directory match
+  the committed head snapshot.
 - `REUSE.toml` and `reuse lint` in the gate, `TRADEMARKS.md` (name policy) and `CONTRIBUTING.md` (DCO sign-off); docs
   are CC BY 4.0 (licence option B).
 
