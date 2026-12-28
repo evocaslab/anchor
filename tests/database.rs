@@ -8,6 +8,7 @@ use anchor::{DbError, PoolConfig, SchemaError};
 use sqlx::migrate::Migrator;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./tests/migrations");
+static PREFIXED: Migrator = sqlx::migrate!("./tests/migrations_prefixed");
 const ENV: &str = "ANCHOR_TEST_DATABASE_URL";
 
 /// The admin URL, or `None` after saying why the test does nothing.
@@ -207,17 +208,10 @@ async fn a_pool_with_session_timeouts_sets_them_on_every_connection() {
 }
 
 #[tokio::test]
-async fn schema_check_reads_prefixed_history_and_escapes_wildcards() {
+async fn schema_check_matches_a_file_name_prefix_in_a_real_history() {
     let Some(url) = admin() else { return };
-    let db = TestDb::migrated(&url, &MIGRATOR).await.unwrap();
-    sqlx::query(
-        "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) \
-         VALUES (100, 'billing_init', true, '\\x00'::bytea, 1), \
-                (101, 'billingXother', true, '\\x00'::bytea, 1)",
-    )
-    .execute(&db.pool)
-    .await
-    .unwrap();
+    // sqlx records `0100_billing_init.sql` as `billing init`; `0101_billingXother.sql` must not match `billing_`.
+    let db = TestDb::migrated(&url, &PREFIXED).await.unwrap();
 
     let status = anchor::schema_check(&db.pool, "billing_", 100, 100)
         .await
@@ -231,6 +225,16 @@ async fn schema_check_reads_prefixed_history_and_escapes_wildcards() {
         .unwrap();
     assert!(!missing.ok);
     assert_eq!(missing.applied, 0);
+
+    sqlx::query("UPDATE _sqlx_migrations SET success = false WHERE version = 100")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let dirty = anchor::schema_check(&db.pool, "billing_", 100, 100)
+        .await
+        .unwrap();
+    assert!(!dirty.ok);
+    assert_eq!(dirty.dirty, Some(100));
     db.cleanup().await.unwrap();
 }
 
@@ -246,8 +250,14 @@ async fn schema_dump_is_deterministic_and_upgrade_macro_matches_snapshot() {
     assert!(!first.contains("_sqlx_migrations"), "dump: {first}");
     db.cleanup().await.unwrap();
 
-    let empty_dir = std::env::temp_dir().join(format!("anchor_empty_migs_{}", std::process::id()));
-    std::fs::create_dir_all(&empty_dir).unwrap();
-    anchor::assert_upgrade_matches_snapshot!(&url, &empty_dir, &MIGRATOR, "public", &first);
-    let _ = std::fs::remove_dir_all(&empty_dir);
+    // "Tag N" held only the first migration.
+    let tag_dir = std::env::temp_dir().join(format!("anchor_tag_migs_{}", std::process::id()));
+    std::fs::create_dir_all(&tag_dir).unwrap();
+    std::fs::copy(
+        "tests/migrations/0001_users.sql",
+        tag_dir.join("0001_users.sql"),
+    )
+    .unwrap();
+    anchor::assert_upgrade_matches_snapshot!(&url, &tag_dir, &MIGRATOR, "public", &first);
+    let _ = std::fs::remove_dir_all(&tag_dir);
 }

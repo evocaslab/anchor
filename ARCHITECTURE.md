@@ -1,6 +1,6 @@
 # Architecture
 
-Reviewed against the code on 2026-12-25.
+Reviewed against the code on 2026-12-28.
 
 `anchor` is a Rust library, not a service: the Postgres and sqlx basics every evocaslab service needs (the pool, the
 database URL, the error type, applying migrations and checking the schema version, throwaway test databases, and an
@@ -87,7 +87,7 @@ crate doc (`src/lib.rs:3-10`).
   `jobs::SCHEMA_SQL`. The consumer copies it into its migrations and grants access there
   ([D-261206](docs/decisions/D-261206-job-queue-tables.md)).
 - Tests: `tests/practices.rs` (pure logic, the practices the library promises), `tests/database.rs` and
-  `tests/jobs.rs` (need a server), `tests/migrations/` (fixture migrations for those tests only).
+  `tests/jobs.rs` (need a server), `tests/migrations/`, `tests/migrations_prefixed/` (fixture migrations for those tests only).
 - Domain and schema view: no ERD; the two job tables are unrelated to each other and are described in `sql/jobs.sql`.
 
 ## Flows

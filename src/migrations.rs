@@ -178,11 +178,12 @@ pub struct SchemaStatus {
     pub dirty: Option<i64>,
 }
 
-/// Escapes SQL `LIKE` wildcards (`\`, `%`, `_`) in `prefix` and appends `%`.
-fn escape_like_prefix(prefix: &str) -> String {
+/// The `LIKE` pattern of the descriptions whose file name starts with `prefix`: sqlx records a file's name with every
+/// `_` as a space, so the prefix is read the same way; the wildcards `\` and `%` are escaped.
+fn description_pattern(prefix: &str) -> String {
     let mut pattern = String::with_capacity(prefix.len() + 1);
-    for ch in prefix.chars() {
-        if matches!(ch, '\\' | '%' | '_') {
+    for ch in prefix.replace('_', " ").chars() {
+        if matches!(ch, '\\' | '%') {
             pattern.push('\\');
         }
         pattern.push(ch);
@@ -216,7 +217,8 @@ pub fn evaluate_prefixed_versions(
 
 /// Read-only check of a library's prefixed migration history inside `_sqlx_migrations`.
 ///
-/// Matches rows whose `description` starts with `prefix` (SQL `LIKE` wildcards in `prefix` are escaped), then
+/// `prefix` is the start of the migration's name as the file spells it (`billing_` for `0100_billing_init.sql`,
+/// which sqlx records as `billing init`; `_` and a space are therefore the same). The check then
 /// reports the newest applied version and whether it lies in `expected_min..=known_max` with no failed row.
 /// Intended for a service's readiness response body, one entry per library.
 ///
@@ -243,7 +245,7 @@ pub async fn schema_check(
     let rows: Vec<(i64, bool)> = sqlx::query_as(
         "SELECT version, success FROM _sqlx_migrations WHERE description LIKE $1 ESCAPE '\\'",
     )
-    .bind(escape_like_prefix(prefix))
+    .bind(description_pattern(prefix))
     .fetch_all(pool)
     .await?;
     let applied: Vec<i64> = rows.iter().filter(|(_, ok)| *ok).map(|(v, _)| *v).collect();
@@ -320,13 +322,13 @@ pub async fn is_up(pool: &PgPool, limit: Duration) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{checked_table_name, escape_like_prefix};
+    use super::{checked_table_name, description_pattern};
 
     #[test]
-    fn like_prefix_escapes_wildcards() {
-        assert_eq!(escape_like_prefix("billing_"), "billing\\_%");
-        assert_eq!(escape_like_prefix("a%b\\c"), "a\\%b\\\\c%");
-        assert_eq!(escape_like_prefix(""), "%");
+    fn a_description_pattern_reads_underscores_as_sqlx_does_and_escapes_wildcards() {
+        assert_eq!(description_pattern("billing_"), "billing %");
+        assert_eq!(description_pattern("a%b\\c"), "a\\%b\\\\c%");
+        assert_eq!(description_pattern(""), "%");
     }
 
     #[test]
