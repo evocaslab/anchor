@@ -569,6 +569,48 @@ async fn a_worker_that_lost_its_lease_drops_the_job_and_leaves_it_alone() {
 }
 
 #[tokio::test]
+async fn a_worker_cut_off_from_the_database_drops_the_job_when_its_lease_runs_out() {
+    let Some(db) = queue().await else { return };
+    let id = add(&db.pool, 5).await;
+    let own = anchor::PoolConfig::new(2, Duration::from_secs(1));
+    let cut_off = anchor::connect(&db.url, &own).await.unwrap();
+    let config = WorkerConfig {
+        lease: Duration::from_millis(600),
+        ..quick("w1")
+    };
+    let (stop, task) = start(&cut_off, config, Duration::from_secs(60));
+    wait_for_state(&db.pool, id, "running").await;
+    // Every renewal of w1 fails from here on.
+    cut_off.close().await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let taken = claim(&db.pool, "w2").await;
+    assert_eq!(taken.map(|job| job.id), Some(id), "the lease ran out");
+    stop.send(()).unwrap();
+    // A worker still on the job would sit out its 8 s grace period, beside w2 on the same job.
+    tokio::time::timeout(Duration::from_secs(4), task)
+        .await
+        .expect("the worker is still on the job another worker holds")
+        .unwrap()
+        .unwrap();
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn two_handlers_of_one_kind_are_refused() {
+    let pool = anchor::connect_lazy(
+        "postgres://u:p@127.0.0.1:1/none",
+        &anchor::PoolConfig::new(1, Duration::from_secs(1)),
+    )
+    .unwrap();
+    let handlers: Vec<Box<dyn Handler>> = vec![Box::new(Failing), Box::new(Failing)];
+    let refused = run_worker(&pool, &handlers, &quick("w1"), async {}).await;
+    assert!(
+        matches!(&refused, Err(DbError::Config(why)) if why.contains("noop")),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
 async fn a_stop_ends_an_idle_worker_without_waiting_for_the_next_poll() {
     let Some(db) = queue().await else { return };
     let config = WorkerConfig {
