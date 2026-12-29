@@ -105,11 +105,17 @@ repos:
         # Run the formatter.
 
 -   repo: https://github.com/evocaslab/dossier
-    # README.registry.md (the crate's readme on crates.io) is current. Pinned by the commit of the release tag. After a
-    # README or version change: `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
-    rev: 5e5e867929dd35df14f7c1c9513810d527a18dbe # v0.5.0
+    # The README install block and README.registry.md (the crate's readme on crates.io) are current. Pinned by the commit
+    # of the release tag. After a README or version change, with `uvx --from git+https://github.com/evocaslab/dossier@<this
+    # rev>`: `dossier readme --write`, then `dossier registry --write`.
+    rev: a982996a5422b47c882f6fae5a9559a05dd0d51d # v0.9.0
     hooks:
     -   id: dossier
+        name: dossier readme-current
+        args: [readme-current]
+    -   id: dossier
+        alias: dossier-registry
+        name: dossier registry
         args: [registry]
 
 -   repo: local
@@ -140,6 +146,7 @@ repos:
         additional_dependencies: ["evocaslab-tierline==0.5.0"]
         files: ^docs/backlog/B-[^/]*\.md$
     -   id: gate-integrity-tests
+        alias: gate-tests
         # Tests of check_gate_integrity.py (just q-integrity; HQ practices/review-lenses.md, "Gate integrity").
         name: gate integrity tests
         entry: scripts/quality/test_check_gate_integrity.py

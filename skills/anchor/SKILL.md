@@ -25,11 +25,15 @@ owns its migrations and SQL. The README ("Use", "Test databases", "Words") and t
 3. Migrations: embed them in the service (`static MIGRATOR: Migrator = sqlx::migrate!("./migrations")`). Only the
    release step calls `anchor::migrate`; the server calls `anchor::check_schema(&pool, &MIGRATOR)` at start and stops
    on `SchemaError::{Missing, Dirty, Behind, Gap}`. A database ahead of the binary passes.
-4. Readiness: `anchor::is_up(&pool, timeout)` returns a bool within the limit.
+4. Readiness: `anchor::is_up(&pool, timeout)` returns a bool within the limit. For a library sharing a database,
+   `anchor::schema_check(&pool, prefix, expected_min, known_max)` returns a `SchemaStatus` for the readiness body.
 5. Errors: map `DbError` and `SchemaError` to the service's own error type; `DbError::is_unique_violation("<constraint>")`
    tells a duplicate row apart.
 6. Tests: `anchor::testing::admin_url_from_env("<YOUR_VAR>")`, then `TestDb::migrated(&admin, &MIGRATOR)` (or
-   `TestDb::from_template` for speed); call `db.cleanup().await` at the end.
+   `TestDb::from_template` for speed); call `db.cleanup().await` at the end. For upgrade matrix tests, use
+   `anchor::testing::upgrade_and_dump` or `anchor::assert_upgrade_matches_snapshot!` against the previous tag's
+   migrations directory (e.g. extracted via `git archive <tag> migrations | tar -x -C <dir>` or `git show`). For
+   contract-step checks, assert `anchor::missing_columns(previous, head).is_empty()`.
 7. Background jobs (feature `jobs`, from `v0.3.0`): follow the README "Job queue" section; copy `sql/jobs.sql`
    into the service's migrations and make every handler idempotent.
 

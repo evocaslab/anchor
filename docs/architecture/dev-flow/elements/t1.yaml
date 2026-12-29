@@ -3,4 +3,4 @@ kind: component
 name: "T1 push"
 tags: [tier]
 lane: Push
-description: "just q-gate-bg, read with just q-gate-result: the full gate in the background; advisory."
+description: "The push hooks that hosted CI does not run; the heavy gate of this public repo never runs on the machine. Advisory."

@@ -5,6 +5,12 @@
   <img alt="anchor logo" src="brand/generated/wordmark.svg" height="56">
 </picture>
 
+<!-- dossier:readme-badges:start -->
+
+[![CI](https://github.com/evocaslab/anchor/actions/workflows/check.yml/badge.svg)](https://github.com/evocaslab/anchor/actions/workflows/check.yml) [![Release](https://img.shields.io/github/v/tag/evocaslab/anchor?sort=semver&label=release)](https://github.com/evocaslab/anchor/tags) [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](https://github.com/evocaslab/anchor/blob/HEAD/LICENSE) ![MSRV 1.94](https://img.shields.io/badge/MSRV-1.94-blue)
+
+<!-- dossier:readme-badges:end -->
+
 anchor is a Rust library for services that keep data in PostgreSQL through [sqlx](https://github.com/launchbadge/sqlx).
 It holds the parts such services otherwise copy from each other:
 
@@ -40,10 +46,14 @@ anchor = { version = "0.3.0", package = "evocaslab-anchor", features = ["testing
 
 Or a git dependency pinned to a tag, never a branch (`Cargo.lock` records the commit):
 
+<!-- dossier:readme-install:start -->
+
 ```toml
 [dependencies]
-anchor = { git = "https://github.com/evocaslab/anchor", tag = "v0.3.0", package = "evocaslab-anchor" }
+anchor = { package = "evocaslab-anchor", git = "https://github.com/evocaslab/anchor", tag = "v0.3.0" }
 ```
+
+<!-- dossier:readme-install:end -->
 
 Tags up to `v0.2.0` still name the package `anchor`: drop the `package` key when you pin one of them.
 
@@ -55,9 +65,9 @@ anchor pulls sqlx 0.9 with `postgres`, `migrate`, `runtime-tokio` and `tls-rustl
 | Module | What |
 | --- | --- |
 | `pool` | `PoolConfig::new(max, acquire_timeout)` (every knob is a field, documented values for the rest; `.with_session_timeouts(statement, idle_in_transaction)` sets PostgreSQL's `statement_timeout` and `idle_in_transaction_session_timeout` on every connection), `connect` (checks the server), `connect_lazy`, `connect_options`, `normalize_url` |
-| `migrations` | `migrate`, `head_version`, `check_schema` -> `SchemaError::{Missing, Dirty, Behind, Gap, Db}`, `compare_versions` (pure), `is_up(pool, timeout)` |
+| `migrations` | `migrate`, `head_version`, `check_schema` -> `SchemaError::{Missing, Dirty, Behind, Gap, Db}`, `compare_versions` (pure), `schema_check(pool, prefix, expected_min, known_max)` -> `SchemaStatus`, `evaluate_prefixed_versions` (pure), `schema_dump(pool, schema)`, `missing_columns(previous, head)` (pure), `is_up(pool, timeout)` |
 | `error` | `DbError` (`Sqlx`, `Migrate`, `Config`), `begin(pool)`, `DbError::is_unique_violation(constraint)` |
-| `testing` (feature) | `TestDb::{from_template, migrated, empty}` + `cleanup()`, `admin_url_from_env(var)` |
+| `testing` (feature) | `TestDb::{from_template, migrated, empty}` + `cleanup()`, `admin_url_from_env(var)`, `upgrade_and_dump(admin_url, from_dir, head, schema)`, `assert_upgrade_matches_snapshot!` |
 | `jobs` (feature) | `enqueue`, `enqueue_in`, `enqueue_unique`, `enqueue_unique_in`, `claim`, `extend`, `complete`, `fail`, `release`, `heartbeat`, `worker_alive`, `prune`, `list_dead`, `retry`, `Backoff`, `SCHEMA_SQL` |
 | `worker` (feature `jobs`) | `run_worker(pool, handlers, config, stop)`, `trait Handler`, `WorkerConfig` |
 
@@ -195,7 +205,8 @@ Who uses the library for what: [docs/use-cases.md](docs/use-cases.md); what it d
 [docs/brand.md](docs/brand.md), with the values in [brand/brand.yaml](brand/brand.yaml).
 
 crates.io shows [README.registry.md](README.registry.md), a generated copy of this file with absolute links. After a
-README or version change run `dossier registry --write` (the `dossier` hook fails while the copy is stale).
+README or version change run `dossier readme --write` (the git install block above), then `dossier registry --write`
+(the `dossier` hooks fail while either is stale).
 
 ## Use with AI agents
 

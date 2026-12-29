@@ -1,4 +1,5 @@
-# Checked against the hooks on 2026-12-23 (the dossier `registry` hook was added to T0; before that the reuse hook; release.yml gained a `notes` job from CHANGELOG.md; no tier or step changed).
+# Checked against the hooks on 2026-12-27 (the dossier `readme-current` hook was added to T0; before that the dossier `registry` hook;before that the reuse hook; release.yml gained a `notes` job from CHANGELOG.md; no tier or step changed).
+# 2026-12-28: each hook's tier listed in scripts/quality/hook-flow.yaml and hook aliases added; no tier or step changed.
 # anchor's path from commit to a release tag as an Atlas model (the org's dev-flow practice). Hand-written until the
 # generator of B-261206-dev-flow-model-generator exists.
 format: atlas/0
