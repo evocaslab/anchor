@@ -194,6 +194,7 @@ deleted.
 
 CI: `.github/workflows/check.yml` runs `just q-check` on every push to `main` and every pull request;
 `.github/workflows/nightly.yml` runs it once a day, then scans the whole history for secrets;
+`.github/workflows/msrv.yml` builds the library on its `rust-version` when a manifest or the lockfile changes, and weekly;
 `.github/workflows/release.yml` calls the org's reusable
 [rust-lib-release](https://github.com/evocaslab/.github#release-kit) workflow: for a `v*` tag it runs fmt, clippy and
 the tests (against a throwaway PostgreSQL), publishes the crate to crates.io from the environment `crates-io` while the
