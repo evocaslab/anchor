@@ -190,8 +190,8 @@ just release X.Y.Z        # on a clean main with a green gate: tag vX.Y.Z (add `
 `just setup-all` ends with `scripts/setup/setup-check.sh`, which fails unless `git` (with global `user.name` and
 `user.email`), `uv`, `gh` (logged in via `gh auth login`), `just` (installed by `setup-just.sh` and added to `PATH`
 above) and `prek` (plus its pre-commit hook, installed by `just setup-hooks`) are ready. Building and running the gate
-also need `rustup` (`cargo`) plus `cargo-deny`, `cargo-shear` and `cargo-semver-checks` via `cargo install --locked`
-(see [Needs](#needs) for the full list).
+also need `rustup` (`cargo`) plus `cargo-deny` and `cargo-shear` via `cargo install --locked`; only `just q-semver` and
+a release need `cargo-semver-checks` (see [Needs](#needs) for the full list).
 
 The public API is the exported items, the cargo features and the config keys. `just q-semver` checks it against the
 last tag with `cargo-semver-checks`; `just release` runs it too. `just release` also refuses while the latest finished
