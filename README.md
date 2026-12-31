@@ -23,7 +23,8 @@ It holds the parts such services otherwise copy from each other:
   `jobs`).
 
 sqlx itself already opens pools and applies migrations. If that is all you need, use it alone. anchor writes none of
-your tables or queries.
+your tables or queries. Other libraries for this, and when to pick them:
+[WHY.md](https://github.com/evocaslab/anchor/blob/main/WHY.md).
 
 Status: beta. While the version is `0.x`, a minor version may break the API; [CHANGELOG.md](CHANGELOG.md) marks such a
 change with a **Migration** line. API: [docs.rs](https://docs.rs/evocaslab-anchor). Reasons behind the design:
