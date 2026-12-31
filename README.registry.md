@@ -119,7 +119,7 @@ The server is retried for twenty seconds (40 x 500 ms) for a container that is s
 
 A queue in the service's own PostgreSQL (feature `jobs`, from `v0.3.0`). A job runs at least once.
 
-1. Add `features = ["jobs"]` to the dependency.
+1. Add `features = ["jobs"]` to the `anchor` dependency (and add `serde_json = "1"` to your `[dependencies]` if not already present).
 2. Copy [`sql/jobs.sql`](https://github.com/evocaslab/anchor/blob/v0.3.0/sql/jobs.sql) into a new migration of your own (anchor applies nothing) and grant your
    runtime role access to `anchor_jobs` and `anchor_worker_heartbeats` there.
 3. Enqueue, in the same transaction as the change that needs the job, and run a worker:
@@ -181,7 +181,7 @@ A fix needed in the library is a branch here and a new patch release, never a `[
 ## Develop
 
 ```bash
-just setup-all   # tools, hooks (needs rustup; cargo-deny, -shear, -semver-checks via `cargo install --locked`)
+bash scripts/setup/setup-just.sh && just setup-all   # tools, hooks (needs uv, rustup; cargo-deny, -shear, -semver-checks via `cargo install --locked`)
 just q-fast      # edit loop
 just q-check     # full gate: fmt, clippy -D warnings, doc, tests, cargo-shear, cargo-deny, script checks
 just release X.Y.Z        # on a clean main with a green gate: tag vX.Y.Z (add `push` to push it)
