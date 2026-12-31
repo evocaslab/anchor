@@ -182,11 +182,17 @@ A fix needed in the library is a branch here and a new patch release, never a `[
 ## Develop
 
 ```bash
-bash scripts/setup/setup-just.sh && just setup-all   # tools, hooks (needs uv, rustup; cargo-deny, -shear, -semver-checks via `cargo install --locked`)
+bash scripts/setup/setup-just.sh && export PATH="$(uv tool dir --bin):$PATH" && just setup-all   # tools, hooks, setup check
 just q-fast      # edit loop
 just q-check     # full gate: fmt, clippy -D warnings, doc, tests, cargo-shear, cargo-deny, script checks
 just release X.Y.Z        # on a clean main with a green gate: tag vX.Y.Z (add `push` to push it)
 ```
+
+`just setup-all` ends with `scripts/setup/setup-check.sh`, which fails unless `git` (with global `user.name` and
+`user.email`), `uv`, `gh` (logged in via `gh auth login`), `just` (installed by `setup-just.sh` and added to `PATH`
+above) and `prek` (plus its pre-commit hook, installed by `just setup-hooks`) are ready. Building and running the gate
+also need `rustup` (`cargo`) plus `cargo-deny` and `cargo-shear` via `cargo install --locked`; only `just q-semver` and
+a release need `cargo-semver-checks` (see [Needs](#needs) for the full list).
 
 The public API is the exported items, the cargo features and the config keys. `just q-semver` checks it against the
 last tag with `cargo-semver-checks`; `just release` runs it too. `just release` also refuses while the latest finished
