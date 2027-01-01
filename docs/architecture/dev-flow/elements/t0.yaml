@@ -3,4 +3,4 @@ kind: component
 name: "T0 commit"
 tags: [tier]
 lane: Commit
-description: "prek hooks on the changed files (fmt, yaml, shellcheck, ruff, reuse, markdownlint, gitleaks, dossier readme-current and registry). Nothing that compiles: cargo clippy, doc, test, shear and deny run at the pre-push stage. Blocks the commit. The `dev-flow` hook runs `tierline check` on the flow's wiring."
+description: "prek hooks on the changed files (fmt, yaml, shellcheck, ruff, reuse, markdownlint, gitleaks, dossier readme-current and registry, `needs render --check` on README.md, needs.yaml and docs/needs.md). Nothing that compiles: cargo clippy, doc, test, shear and deny run at the pre-push stage. Blocks the commit. The `dev-flow` hook runs `tierline check` on the flow's wiring."
