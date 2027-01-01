@@ -86,7 +86,7 @@ assert_uses_index(&db.pool, "SELECT id FROM items WHERE code = 'item-500'").awai
 
 No extra third-party crate is pulled in: `assert_same_query_count` attaches a task-scoped `tracing::Subscriber`
 (already a transitive dependency of `sqlx-core`), and the other three read PostgreSQL's catalogue, `pg_settings` and
-`EXPLAIN (FORMAT TEXT)` directly. See [WHY.md](../WHY.md) for the crates
+`EXPLAIN (VERBOSE, FORMAT TEXT)` directly. See [WHY.md](../WHY.md) for the crates
 evaluated.
 
 ### Job queue
