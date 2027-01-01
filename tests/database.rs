@@ -583,6 +583,28 @@ async fn assert_uses_index_catches_seq_scan_and_passes_with_index() {
 }
 
 #[tokio::test]
+async fn assert_uses_index_refuses_empty_sql_and_sql_that_cannot_be_explained() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::empty(&url).await.unwrap();
+
+    for (sql, expected) in [
+        ("  ;", "SQL is empty"),
+        ("SELECT id FROM nonexistent_table", "EXPLAIN failed"),
+    ] {
+        let pool = db.pool.clone();
+        let failure = tokio::spawn(async move {
+            assert_uses_index(&pool, sql).await;
+        })
+        .await
+        .expect_err("expected the SQL to be refused");
+        let message = panic_message(failure);
+        assert!(message.contains(expected), "{message}");
+    }
+
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
 async fn assert_uses_index_judges_the_scanned_table_not_a_namesake_on_the_search_path() {
     let Some(url) = admin() else { return };
     let db = TestDb::empty(&url).await.unwrap();
