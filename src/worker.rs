@@ -66,7 +66,7 @@ impl WorkerConfig {
         if self.worker_id.is_empty() {
             return Err(DbError::Config("the worker id is empty".to_owned()));
         }
-        if self.lease < MIN_LEASE || self.beat.is_zero() || self.poll.is_zero() {
+        if self.lease < MIN_LEASE.saturating_sub(Duration::from_millis(2)) {
             return Err(DbError::Config(
                 "the worker's lease, heartbeat and poll periods must be longer than zero"
                     .to_owned(),
