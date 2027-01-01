@@ -444,6 +444,30 @@ fn unindexed_foreign_keys_fail_unless_named_with_a_reason() {
 }
 
 #[test]
+fn an_exception_never_hides_a_foreign_key_of_the_same_name_elsewhere() {
+    let in_schema = |schema: &str| UnindexedForeignKey {
+        schema: schema.to_owned(),
+        table: "notes".to_owned(),
+        constraint: "notes_user_id_fkey".to_owned(),
+        columns: vec!["user_id".to_owned()],
+    };
+    let unindexed = vec![in_schema("app"), in_schema("archive")];
+
+    let bare = ForeignKeyException::new("notes_user_id_fkey", "write-only archive");
+    let err = check_unindexed_foreign_keys(&unindexed, &[bare]).unwrap_err();
+    assert!(err.contains("schema.table.constraint"), "{err}");
+
+    let archive =
+        ForeignKeyException::new("archive.notes.notes_user_id_fkey", "write-only archive");
+    let err = check_unindexed_foreign_keys(&unindexed, &[archive]).unwrap_err();
+    assert!(err.contains("app.notes (user_id)"), "{err}");
+    assert!(!err.contains("archive.notes (user_id)"), "{err}");
+
+    let app = ForeignKeyException::new("app.notes.notes_user_id_fkey", "three rows");
+    assert!(check_unindexed_foreign_keys(&unindexed, &[archive, app]).is_ok());
+}
+
+#[test]
 fn time_limits_check_requires_both_timeouts_to_be_non_zero() {
     let ok = SessionTimeLimits {
         statement_timeout: Duration::from_secs(30),

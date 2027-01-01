@@ -580,7 +580,8 @@ pub struct UnindexedForeignKey {
 /// A foreign key constraint intentionally left without a covering index, with the reason why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ForeignKeyException<'a> {
-    /// The PostgreSQL constraint name (`pg_constraint.conname`), for example `notes_user_id_fkey`.
+    /// The PostgreSQL constraint name (`pg_constraint.conname`), for example `notes_user_id_fkey`, or
+    /// `schema.table.constraint` where several tables have a constraint of that name.
     pub constraint: &'a str,
     /// Why this foreign key needs no covering index (must be non-empty).
     pub reason: &'a str,
@@ -649,7 +650,8 @@ pub async fn unindexed_foreign_keys(pool: &PgPool) -> Result<Vec<UnindexedForeig
 /// reason).
 ///
 /// # Errors
-/// A diagnostic when an exception is blank or when any unindexed foreign key is not excepted.
+/// A diagnostic when an exception is blank, when its bare name fits several unindexed foreign keys, or when any
+/// unindexed foreign key is not excepted.
 pub fn check_unindexed_foreign_keys(
     unindexed: &[UnindexedForeignKey],
     exceptions: &[ForeignKeyException<'_>],
@@ -663,11 +665,19 @@ pub fn check_unindexed_foreign_keys(
         if exception.reason.trim().is_empty() {
             return Err(format!("exception for {name:?} needs a reason"));
         }
+        if unindexed.iter().filter(|fk| fk.constraint == name).count() > 1 {
+            return Err(format!(
+                "exception {name:?} fits several foreign keys: name it as schema.table.constraint"
+            ));
+        }
         excepted.insert(name);
     }
     let missing: Vec<&UnindexedForeignKey> = unindexed
         .iter()
-        .filter(|fk| !excepted.contains(fk.constraint.as_str()))
+        .filter(|fk| {
+            let qualified = format!("{}.{}.{}", fk.schema, fk.table, fk.constraint);
+            !excepted.contains(fk.constraint.as_str()) && !excepted.contains(qualified.as_str())
+        })
         .collect();
     if missing.is_empty() {
         return Ok(());
