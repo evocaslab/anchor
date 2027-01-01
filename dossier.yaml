@@ -19,6 +19,7 @@ parts:
     exempt: one maintainer and no outside contributions yet; the README Develop section covers setup
   agents:
     present: [AGENTS.md, skills/anchor/SKILL.md]
+readme_shape: {max_lines: 100, strict: true}
 readme: # the badges and the git install line, written by `dossier readme --write`; a version bump changes it
   blocks: [badges, install]
   repo: evocaslab/anchor

@@ -66,8 +66,8 @@ an item file. The reasons: the HQ practice "tasks-in-hq".
   `exclude-newer-package` after reading its advisory. Never commit a secret: the gitleaks hook stops it, a real hit
   is rotated. Details: HQ `practices/supply-chain-security.md`.
 - __Needs__: `needs.yaml` states what the repo needs per context (tools, packages, services, display, env names,
-  network); add a new need in the same commit that introduces it, then `needs lint` and `render` (the README
-  table between the markers is generated). Never copy a pinned version into it. Details: HQ
+  network); add a new need in the same commit that introduces it, then `needs lint` and `render` (the table in
+  `docs/needs.md` is generated). Never copy a pinned version into it. Details: HQ
   `practices/needs-by-context.md`.
 
 - To find HQ practices or backlog items, call the `hq` MCP tools first (`practices_for`, `practices_get`, `practices_search`, `backlog_list`, `backlog_get`; load them with ToolSearch `hq`); fall back to the HQ checkout's files and `just` when the server is not connected. Reasoning: HQ `practices/agent-instructions.md#use-the-mcp-for-practices-and-tasks`.
@@ -207,7 +207,7 @@ from the text above, this section wins.
   test list before code; a new pure public function gets a property test in `tests/properties.rs` (proptest is a
   dev-dependency only).
 - Boundaries (HQ `practices/service-boundaries.md`): the
-  README's "Words" section says what a term means in the library versus in its callers; extend it with a new term, and
+  "Words" section of `docs/usage.md` says what a term means in the library versus in its callers; extend it with a new term, and
   do not split the crate.
 - Run the ship as a background job and wait for its notice; never poll CI in a shell loop
   (HQ `practices/prepared-commands.md`).
