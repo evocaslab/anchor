@@ -8,7 +8,7 @@ compatibility: anchor 0.1 or newer, sqlx 0.9, Rust 1.94 or newer
 # anchor
 
 anchor is a small Rust library: the PostgreSQL and sqlx basics a service needs. It applies no schema; the service
-owns its migrations and SQL. The README ("Use", "Test databases", "Words") and the crate docs are the reference.
+owns its migrations and SQL. docs/usage.md ("Use", "Test databases", "Words") and the crate docs are the reference.
 
 ## When to use
 
@@ -36,7 +36,7 @@ owns its migrations and SQL. The README ("Use", "Test databases", "Words") and t
    `anchor::testing::upgrade_and_dump` or `anchor::assert_upgrade_matches_snapshot!` against the previous tag's
    migrations directory (e.g. extracted via `git archive <tag> migrations | tar -x -C <dir>` or `git show`). For
    contract-step checks, assert `anchor::missing_columns(previous, head).is_empty()`.
-7. Background jobs (feature `jobs`, from `v0.3.0`): follow the README "Job queue" section; copy `sql/jobs.sql`
+7. Background jobs (feature `jobs`, from `v0.3.0`): follow the "Job queue" section of docs/usage.md; copy `sql/jobs.sql`
    into the service's migrations and make every handler idempotent.
 
 ## Rules

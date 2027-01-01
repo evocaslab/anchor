@@ -1,7 +1,7 @@
 # Use cases
 
 Who uses anchor and for what. Each case names the call that serves it; the details are in the
-[README](../README.md#use) and the crate docs. anchor is a library: the actor is always a Rust service (or its tests)
+[usage page](usage.md#use) and the crate docs. anchor is a library: the actor is always a Rust service (or its tests)
 that links it.
 
 | As a ... | I want to ... | So that ... | anchor gives |
