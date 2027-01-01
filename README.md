@@ -68,7 +68,7 @@ anchor pulls sqlx 0.9 with `postgres`, `migrate`, `runtime-tokio` and `tls-rustl
 | `pool` | `PoolConfig::new(max, acquire_timeout)` (every knob is a field, documented values for the rest; `.with_session_timeouts(statement, idle_in_transaction)` sets PostgreSQL's `statement_timeout` and `idle_in_transaction_session_timeout` on every connection), `connect` (checks the server), `connect_lazy`, `connect_options`, `normalize_url` |
 | `migrations` | `migrate`, `head_version`, `check_schema` -> `SchemaError::{Missing, Dirty, Behind, Gap, Db}`, `compare_versions` (pure), `is_up(pool, timeout)`; unreleased on `main`: `schema_check(pool, prefix, expected_min, known_max)` -> `SchemaStatus`, `evaluate_prefixed_versions` (pure), `schema_dump(pool, schema)`, `missing_columns(previous, head)` (pure) |
 | `error` | `DbError` (`Sqlx`, `Migrate`, `Config`), `begin(pool)`, `DbError::is_unique_violation(constraint)` |
-| `testing` (feature) | `TestDb::{from_template, migrated, empty}` + `cleanup()`, `admin_url_from_env(var)`; unreleased on `main`: `upgrade_and_dump(admin_url, from_dir, head, schema)`, `assert_upgrade_matches_snapshot!` |
+| `testing` (feature) | `TestDb::{from_template, migrated, empty}` + `cleanup()`, `admin_url_from_env(var)`; unreleased on `main`: `upgrade_and_dump(admin_url, from_dir, head, schema)`, `assert_upgrade_matches_snapshot!`, `assert_same_query_count`, `assert_foreign_keys_indexed`, `assert_time_limits`, `assert_uses_index` |
 | `jobs` (feature) | `enqueue`, `enqueue_in`, `enqueue_unique`, `enqueue_unique_in`, `claim`, `extend`, `complete`, `fail`, `release`, `heartbeat`, `worker_alive`, `prune`, `list_dead`, `retry`, `Backoff`, `SCHEMA_SQL` |
 | `worker` (feature `jobs`) | `run_worker(pool, handlers, config, stop)`, `trait Handler`, `WorkerConfig` |
 
@@ -114,6 +114,38 @@ db.cleanup().await?; // also best effort in Drop, for a test that panics
 
 The server is retried for twenty seconds (40 x 500 ms) for a container that is still starting.
 `scripts/quality/with-postgres.sh` shows how a repo starts a throwaway server for its gate.
+
+### Query assertions
+
+Four one-line helpers in `anchor::testing` (feature `testing`, unreleased on `main`) guard against common PostgreSQL
+performance regressions in integration tests:
+
+```rust,ignore
+use anchor::testing::{
+    ForeignKeyException, assert_foreign_keys_indexed, assert_same_query_count,
+    assert_time_limits, assert_uses_index,
+};
+
+// 1. N+1 guard: same `sqlx::query` count for 3 and 30 rows; prints repeated statements on failure.
+assert_same_query_count(3, 30, |n| seed_rows(&db.pool, n), |()| serve_list(&db.pool)).await;
+
+// 2. Every foreign key has a valid, non-partial covering index (named exceptions need a reason).
+assert_foreign_keys_indexed(
+    &db.pool,
+    &[ForeignKeyException::new("events_user_id_fkey", "write-only archive")],
+).await;
+
+// 3. `statement_timeout` and `idle_in_transaction_session_timeout` are not 0.
+assert_time_limits(&app_pool).await;
+
+// 4. `EXPLAIN` uses an index and reads no whole big table (`BIG_TABLE_ROWS` = 100) on seeded data.
+assert_uses_index(&db.pool, "SELECT id FROM items WHERE code = 'item-500'").await;
+```
+
+No extra third-party crate is pulled in: `assert_same_query_count` attaches a task-scoped `tracing::Subscriber`
+(already a transitive dependency of `sqlx-core`), and the other three read PostgreSQL's catalogue, `pg_settings` and
+`EXPLAIN (FORMAT TEXT)` directly. See [WHY.md](https://github.com/evocaslab/anchor/blob/main/WHY.md) for the crates
+evaluated.
 
 ### Job queue
 

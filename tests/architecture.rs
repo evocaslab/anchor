@@ -110,8 +110,8 @@ fn testing_is_a_feature_and_off_by_default() {
         "no feature is on by default"
     );
     assert!(
-        manifest.contains("testing = []"),
-        "`testing` pulls in no dependency"
+        manifest.contains("testing = [\"dep:tracing\"]"),
+        "`testing` pulls in only `tracing` (already a transitive dependency of sqlx)"
     );
 }
 
@@ -151,13 +151,13 @@ fn jobs_and_its_worker_are_a_feature() {
 }
 
 #[test]
-fn only_migrations_and_jobs_run_queries() {
+fn only_migrations_jobs_and_testing_run_queries() {
     for name in source_files() {
         let queries = code_lines(&name)
             .iter()
             .filter(|l| l.contains("sqlx::query"))
             .count();
-        if name != "migrations.rs" && name != "jobs.rs" {
+        if name != "migrations.rs" && name != "jobs.rs" && name != "testing.rs" {
             assert_eq!(queries, 0, "src/{name} runs {queries} queries of its own");
         }
     }

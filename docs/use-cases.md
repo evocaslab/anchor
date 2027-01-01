@@ -16,6 +16,7 @@ that links it.
 | service | tell a duplicate row from other database errors | I can answer "already exists" instead of a server error | `DbError::is_unique_violation(constraint)` |
 | test suite | get a fresh, migrated database per test and drop it afterwards | tests run in parallel without sharing state | `TestDb::migrated`, `TestDb::from_template` (feature `testing`) |
 | test suite | name my own environment variable for the admin URL | no service name is baked into the library | `admin_url_from_env(var)` |
+| test suite | catch N+1 loops, unindexed foreign keys, missing session timeouts and big-table scans | query performance regressions fail CI before deploy | `assert_same_query_count`, `assert_foreign_keys_indexed`, `assert_time_limits`, `assert_uses_index` (feature `testing`) |
 | service | run slow or failing work later, once the change that asks for it is committed | a request never waits for an external system | `jobs::enqueue_in` (feature `jobs`) |
 | worker process | run jobs with retries and finish cleanly on a deploy | a crash or a restart loses no job | `worker::run_worker` |
 | operator tool | see the jobs that gave up and run one again | a failure is fixed without editing rows by hand | `jobs::list_dead`, `jobs::retry` |

@@ -1,6 +1,6 @@
 # Architecture
 
-Reviewed against the code on 2026-12-28.
+Reviewed against the code on 2027-01-01.
 
 `anchor` is a Rust library, not a service: the Postgres and sqlx basics every evocaslab service needs (the pool, the
 database URL, the error type, applying migrations and checking the schema version, throwaway test databases, and an
@@ -73,10 +73,13 @@ crate doc (`src/lib.rs:3-10`).
   migration of its own. The migrator's table name joins the SQL only after `checked_table_name` accepts it as a plain
   identifier.
 - `src/testing.rs` (feature `testing`, dev use only): `TestDb` (`from_template`, `migrated`, `empty`, `cleanup`, drop
-  on a helper thread), `admin_url_from_env`, `with_database`, `quote_ident`, `retry`, `upgrade_and_dump`, and
-  `assert_upgrade_matches_snapshot!`. Depends on `pool` and `migrations`, never the reverse.
-- Feature `testing` (`Cargo.toml`): adds the `testing` module and nothing to a production build; the crate's own tests
-  enable it through a dev-dependency on itself.
+  on a helper thread), `admin_url_from_env`, `with_database`, `quote_ident`, `retry`, `upgrade_and_dump`,
+  `assert_upgrade_matches_snapshot!`, and the query assertions `count_queries` / `assert_same_query_count`,
+  `unindexed_foreign_keys` / `assert_foreign_keys_indexed`, `session_time_limits` / `assert_time_limits`, and
+  `parse_explain_plan` / `assert_uses_index`. Depends on `pool` and `migrations`, never the reverse.
+- Feature `testing` (`Cargo.toml`): adds the `testing` module, pulls only `tracing` (already a transitive dependency of
+  `sqlx-core`), and adds nothing to a production build; the crate's own tests enable it through a dev-dependency on
+  itself.
 - `src/jobs.rs` (feature `jobs`): the queue as plain functions (`enqueue`, `enqueue_in`, `enqueue_unique`,
   `enqueue_unique_in`, `claim`, `extend`,
   `complete`, `fail`, `release`, heartbeats, `prune`, `list_dead`, `retry`), `Job`, `JobError`, `Backoff`. Knows no
@@ -168,9 +171,9 @@ Each is enforced by a test where a tool can.
   production build carries none of it (`tests/architecture.rs`, `testing_is_a_feature_and_off_by_default`).
 - Only `src/pool.rs` builds connection options, and it sets `TimeZone=UTC` there, so every URL form and every
   `TestDb` connection gets it (`only_pool_builds_connection_options_and_forces_utc`).
-- Only `src/migrations.rs` and `src/jobs.rs` run queries (`only_migrations_and_jobs_run_queries`); modules depend
-  downwards only: `error`, then `pool`, then `migrations`, then `testing`; `jobs` uses `error`, and `worker` sits above
-  `jobs` (`modules_depend_only_downwards`).
+- Only `src/migrations.rs`, `src/jobs.rs` and `src/testing.rs` (feature `testing`, read-only introspection) run
+  queries (`only_migrations_jobs_and_testing_run_queries`); modules depend downwards only: `error`, then `pool`, then
+  `migrations`, then `testing`; `jobs` uses `error`, and `worker` sits above `jobs` (`modules_depend_only_downwards`).
 - The page's pinned names are real: every `anchor::` tag in a diagram names a file in `src/`, every module is in the
   codemap, and a `[crate]` participant is the package `anchor`
   (`the_page_names_only_real_modules_and_all_of_them`, `the_crate_participants_name_the_package`).
