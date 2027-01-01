@@ -375,7 +375,7 @@ async fn assert_same_query_count_catches_n_plus_one_and_passes_on_a_join() {
             .fetch_all(pool)
             .await
             .unwrap();
-            assert!(!rows.is_empty());
+            assert_ne!(rows, [] as [(i64, std::string::String); 0]);
         },
     )
     .await;
