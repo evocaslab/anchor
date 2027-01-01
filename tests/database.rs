@@ -530,3 +530,40 @@ async fn assert_uses_index_catches_seq_scan_and_passes_with_index() {
 
     db.cleanup().await.unwrap();
 }
+
+#[tokio::test]
+async fn assert_uses_index_judges_the_scanned_table_not_a_namesake_on_the_search_path() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::empty(&url).await.unwrap();
+    // `public.items` is tiny, `archive.items` is big and has no index on `code`.
+    sqlx::raw_sql(
+        "CREATE TABLE items (id int PRIMARY KEY, code text NOT NULL);
+         INSERT INTO items VALUES (1, 'item-1');
+         CREATE SCHEMA archive;
+         CREATE TABLE archive.items (id int PRIMARY KEY, code text NOT NULL);
+         INSERT INTO archive.items SELECT g, 'item-' || g FROM generate_series(1, 2000) AS g;",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    // The first branch gives the plan its index scan, so only the row count can fail it.
+    let pool = db.pool.clone();
+    let failure = tokio::spawn(async move {
+        assert_uses_index(
+            &pool,
+            "SELECT id FROM archive.items WHERE id = 7
+             UNION ALL SELECT id FROM archive.items WHERE code = 'item-500'",
+        )
+        .await;
+    })
+    .await
+    .expect_err("expected the unindexed scan of archive.items to fail");
+    let message = panic_message(failure);
+    assert!(
+        message.contains("sequential scan on big table `archive.items`"),
+        "{message}"
+    );
+
+    db.cleanup().await.unwrap();
+}

@@ -23,8 +23,8 @@
 //!   [`ForeignKeyException`] entries that state a reason.
 //! - [`assert_time_limits`]: reads `pg_catalog.pg_settings` and verifies `statement_timeout` and
 //!   `idle_in_transaction_session_timeout` are not `0`.
-//! - [`assert_uses_index`]: runs `ANALYZE` (best effort) and `EXPLAIN (FORMAT TEXT)` on data the test seeded,
-//!   failing when the plan uses no index or sequentially scans a table of at least [`BIG_TABLE_ROWS`] rows.
+//! - [`assert_uses_index`]: runs `ANALYZE` (best effort) and `EXPLAIN (VERBOSE, FORMAT TEXT)` on data the test
+//!   seeded, failing when the plan uses no index or sequentially scans a table of at least [`BIG_TABLE_ROWS`] rows.
 //!
 //! ### Why no external crate is pulled in
 //!
@@ -933,8 +933,8 @@ pub fn check_plan_uses_index(
     Err(message)
 }
 
-/// Asserts that PostgreSQL's `EXPLAIN (FORMAT TEXT)` plan for `sql` uses an index and reads no whole big table
-/// (at least [`BIG_TABLE_ROWS`] rows) on the data the test seeded.
+/// Asserts that PostgreSQL's `EXPLAIN (VERBOSE, FORMAT TEXT)` plan for `sql` uses an index and reads no whole big
+/// table (at least [`BIG_TABLE_ROWS`] rows) on the data the test seeded. A failure names a table as `schema.table`.
 ///
 /// Runs `ANALYZE` (best effort) first so planner statistics reflect freshly inserted test rows. Pass a complete
 /// SQL statement with literal values (no unbound `$1` parameters); `EXPLAIN` plans without executing, so data is
@@ -946,7 +946,8 @@ pub async fn assert_uses_index(pool: &PgPool, sql: &str) {
     let trimmed = sql.trim().trim_end_matches(';').trim();
     assert!(!trimmed.is_empty(), "assert_uses_index: SQL is empty");
     let _ = sqlx::query("ANALYZE").execute(pool).await;
-    let explain_sql = format!("EXPLAIN (FORMAT TEXT) {trimmed}");
+    // VERBOSE names each scanned table with its schema, so `to_regclass` cannot pick a namesake.
+    let explain_sql = format!("EXPLAIN (VERBOSE, FORMAT TEXT) {trimmed}");
     let plan_lines: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(explain_sql))
         .fetch_all(pool)
         .await

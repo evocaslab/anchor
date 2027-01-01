@@ -171,9 +171,10 @@ Each is enforced by a test where a tool can.
   production build carries none of it (`tests/architecture.rs`, `testing_is_a_feature_and_off_by_default`).
 - Only `src/pool.rs` builds connection options, and it sets `TimeZone=UTC` there, so every URL form and every
   `TestDb` connection gets it (`only_pool_builds_connection_options_and_forces_utc`).
-- Only `src/migrations.rs`, `src/jobs.rs` and `src/testing.rs` (feature `testing`, read-only introspection) run
-  queries (`only_migrations_jobs_and_testing_run_queries`); modules depend downwards only: `error`, then `pool`, then
-  `migrations`, then `testing`; `jobs` uses `error`, and `worker` sits above `jobs` (`modules_depend_only_downwards`).
+- Only `src/migrations.rs`, `src/jobs.rs` and `src/testing.rs` (feature `testing`: introspection, plus `ANALYZE` and
+  `EXPLAIN` in `assert_uses_index`) run queries (`only_migrations_jobs_and_testing_run_queries`); modules depend
+  downwards only: `error`, then `pool`, then `migrations`, then `testing`; `jobs`
+  uses `error`, and `worker` sits above `jobs` (`modules_depend_only_downwards`).
 - The page's pinned names are real: every `anchor::` tag in a diagram names a file in `src/`, every module is in the
   codemap, and a `[crate]` participant is the package `anchor`
   (`the_page_names_only_real_modules_and_all_of_them`, `the_crate_participants_name_the_package`).
