@@ -325,6 +325,21 @@ async fn a_key_belongs_to_its_kind_and_a_job_without_one_is_never_merged() {
 }
 
 #[tokio::test]
+async fn enqueue_rejects_invalid_kind_and_max_attempts() {
+    let Some(db) = queue().await else { return };
+    let long = "a".repeat(65);
+    for (kind, max_attempts) in [("", 5), (long.as_str(), 5), ("noop", 0)] {
+        let added = jobs::enqueue(&db.pool, kind, &json!({}), max_attempts).await;
+        assert!(
+            matches!(added, Err(DbError::Sqlx(_))),
+            "kind {kind:?}, max_attempts {max_attempts}: {added:?}"
+        );
+    }
+    assert_eq!(count_jobs(&db.pool).await, 0);
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_dead_job_frees_its_key_and_is_not_retried_beside_its_successor() {
     let Some(db) = queue().await else { return };
     let first = add_keyed(&db.pool, "noop", "k").await;

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use anchor::testing::{
-    ForeignKeyException, TestDb, admin_url_from_env, assert_foreign_keys_indexed,
+    ForeignKeyException, TestDb, TestDbError, admin_url_from_env, assert_foreign_keys_indexed,
     assert_same_query_count, assert_time_limits, assert_uses_index,
 };
 use anchor::{DbError, PoolConfig, SchemaError};
@@ -69,6 +69,32 @@ async fn an_unmigrated_database_is_missing() {
         Err(SchemaError::Missing)
     ));
     db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_migrations_table_without_the_columns_is_a_database_error() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::empty(&url).await.unwrap();
+    sqlx::raw_sql("CREATE TABLE _sqlx_migrations (x int)")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    assert!(matches!(
+        anchor::check_schema(&db.pool, &MIGRATOR).await,
+        Err(SchemaError::Db(DbError::Sqlx(_)))
+    ));
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn upgrade_and_dump_fails_on_a_missing_dir() {
+    let Some(url) = admin() else { return };
+    let dir = std::path::Path::new("/nonexistent/anchor-migrations");
+    let dumped = anchor::testing::upgrade_and_dump(&url, dir, &MIGRATOR, "public").await;
+    assert!(
+        matches!(dumped, Err(TestDbError::Db(DbError::Migrate(_)))),
+        "{dumped:?}"
+    );
 }
 
 #[tokio::test]
