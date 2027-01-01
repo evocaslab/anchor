@@ -765,12 +765,35 @@ async fn a_worker_without_handlers_or_with_a_zero_period_is_refused() {
         work: Duration::ZERO,
         runs: Arc::default(),
     })];
-    let config = WorkerConfig {
-        lease: Duration::ZERO,
-        ..quick("w1")
-    };
-    let refused = run_worker(&pool, &handlers, &config, async {}).await;
-    assert!(matches!(refused, Err(DbError::Config(_))));
+    let mut accepted = Vec::new();
+    for config in [
+        WorkerConfig {
+            lease: Duration::ZERO,
+            ..quick("w1")
+        },
+        // Above zero, but below the shortest lease that can be renewed every third of it.
+        WorkerConfig {
+            lease: Duration::from_millis(2),
+            ..quick("w1")
+        },
+        WorkerConfig {
+            beat: Duration::ZERO,
+            ..quick("w1")
+        },
+        WorkerConfig {
+            poll: Duration::ZERO,
+            ..quick("w1")
+        },
+    ] {
+        let refused = run_worker(&pool, &handlers, &config, async {}).await;
+        if !matches!(refused, Err(DbError::Config(_))) {
+            accepted.push(format!(
+                "lease {:?}, beat {:?}, poll {:?}: {refused:?}",
+                config.lease, config.beat, config.poll
+            ));
+        }
+    }
+    assert!(accepted.is_empty(), "not refused: {accepted:#?}");
 }
 
 #[tokio::test]
