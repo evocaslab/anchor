@@ -14,7 +14,7 @@ use anchor::testing::{TestDb, admin_url_from_env};
 use anchor::worker::{Handler, HandlerFuture, WorkerConfig, run_worker};
 use serde_json::json;
 use sqlx::PgPool;
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 
 const ENV: &str = "ANCHOR_TEST_DATABASE_URL";
 const LEASE: Duration = Duration::from_secs(60);
@@ -592,6 +592,107 @@ async fn a_worker_cut_off_from_the_database_drops_the_job_when_its_lease_runs_ou
         .expect("the worker is still on the job another worker holds")
         .unwrap()
         .unwrap();
+    db.cleanup().await.unwrap();
+}
+
+/// Closes the worker's pool, then succeeds or fails, so that the outcome cannot be recorded.
+struct CutsOff {
+    fail: bool,
+}
+
+impl Handler for CutsOff {
+    fn kind(&self) -> &'static str {
+        "noop"
+    }
+
+    fn run<'a>(&'a self, pool: &'a PgPool, _job: &'a Job) -> HandlerFuture<'a> {
+        Box::pin(async move {
+            pool.close().await;
+            if self.fail {
+                Err(JobError::Transient("boom".into()))
+            } else {
+                Ok(())
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_worker_survives_when_recording_a_job_outcome_fails() {
+    for fail in [false, true] {
+        let Some(db) = queue().await else { return };
+        let id = add(&db.pool, 5).await;
+        let own = anchor::PoolConfig::new(2, Duration::from_secs(1));
+        let cut_off = anchor::connect(&db.url, &own).await.unwrap();
+        let (stop, stopped) = oneshot::channel::<()>();
+        let pool = cut_off.clone();
+        let task = tokio::spawn(async move {
+            let handlers: Vec<Box<dyn Handler>> = vec![Box::new(CutsOff { fail })];
+            run_worker(&pool, &handlers, &quick("w1"), async {
+                let _ = stopped.await;
+            })
+            .await
+        });
+        let started = Instant::now();
+        while !cut_off.is_closed() {
+            assert!(started.elapsed() < Duration::from_secs(10), "never ran");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        stop.send(()).unwrap();
+        task.await.unwrap().unwrap();
+        assert_eq!(state_of(&db.pool, id).await, ("running".to_owned(), 1));
+        expire_lease(&db.pool, id).await;
+        assert_eq!(claim(&db.pool, "w2").await.map(|job| job.id), Some(id));
+        db.cleanup().await.unwrap();
+    }
+}
+
+/// Succeeds once its gate opens.
+struct Gated {
+    gate: Arc<Notify>,
+}
+
+impl Handler for Gated {
+    fn kind(&self) -> &'static str {
+        "noop"
+    }
+
+    fn run<'a>(&'a self, _pool: &'a PgPool, _job: &'a Job) -> HandlerFuture<'a> {
+        Box::pin(async move {
+            self.gate.notified().await;
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_worker_finishing_after_a_takeover_leaves_the_job_to_its_new_owner() {
+    let Some(db) = queue().await else { return };
+    let id = add(&db.pool, 5).await;
+    let gate = Arc::new(Notify::new());
+    // The first renewal is 20 s away, so the handler finishes before the worker sees the loss.
+    let config = WorkerConfig {
+        lease: LEASE,
+        ..quick("w1")
+    };
+    let (stop, stopped) = oneshot::channel::<()>();
+    let pool = db.pool.clone();
+    let opens = Arc::clone(&gate);
+    let task = tokio::spawn(async move {
+        let handlers: Vec<Box<dyn Handler>> = vec![Box::new(Gated { gate: opens })];
+        run_worker(&pool, &handlers, &config, async {
+            let _ = stopped.await;
+        })
+        .await
+    });
+    wait_for_state(&db.pool, id, "running").await;
+    expire_lease(&db.pool, id).await;
+    assert!(claim(&db.pool, "w2").await.is_some(), "no takeover");
+    gate.notify_one();
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+    assert_eq!(state_of(&db.pool, id).await, ("running".to_owned(), 2));
+    assert!(jobs::complete(&db.pool, id, "w2").await.unwrap());
     db.cleanup().await.unwrap();
 }
 
