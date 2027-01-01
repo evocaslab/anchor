@@ -60,6 +60,12 @@ fn connections_are_forced_to_utc() {
     assert_eq!(options.get_options(), Some("-c TimeZone=UTC"));
 }
 
+#[test]
+fn a_malformed_postgres_url_fails_to_parse() {
+    let err = connect_options("postgresql://user@host:notaport/db");
+    assert!(matches!(err, Err(DbError::Sqlx(_))));
+}
+
 // no schema (ARCHITECTURE.md, Invariants)
 
 #[test]
@@ -536,4 +542,21 @@ fn explain_plan_check_rejects_big_seq_scans_and_allows_tiny_lookup_tables() {
         )
         .is_ok()
     );
+}
+
+#[test]
+fn explain_plan_check_rejects_seq_scan_with_unknown_row_count() {
+    let plan = [
+        "Index Scan using other_idx on other  (cost=0.28..8.30 rows=1 width=16)".to_owned(),
+        "  ->  Seq Scan on items  (cost=0.00..1.03 rows=3 width=24)".to_owned(),
+    ];
+    let err = check_plan_uses_index(
+        "SELECT o.id FROM other o JOIN items i ON i.id = o.item_id",
+        &plan,
+        &[("items".to_owned(), None)],
+        BIG_TABLE_ROWS,
+    )
+    .unwrap_err();
+    assert!(err.contains("sequential scan on `items`"), "{err}");
+    assert!(err.contains("row count unknown"), "{err}");
 }

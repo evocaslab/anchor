@@ -123,6 +123,19 @@ async fn migrating_twice_is_harmless_and_a_transaction_rolls_back_unless_committ
 }
 
 #[tokio::test]
+async fn migrate_returns_migrate_error_when_sql_fails() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::empty(&url).await.unwrap();
+    sqlx::query("CREATE TABLE users (id int)")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let result = anchor::migrate(&db.pool, &MIGRATOR).await;
+    assert!(matches!(result, Err(DbError::Migrate(_))));
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_real_unique_violation_is_recognized_by_its_constraint() {
     let Some(url) = admin() else { return };
     let db = TestDb::migrated(&url, &MIGRATOR).await.unwrap();
