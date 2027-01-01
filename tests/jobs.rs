@@ -656,3 +656,30 @@ async fn a_worker_without_handlers_or_with_a_zero_period_is_refused() {
     let refused = run_worker(&pool, &handlers, &config, async {}).await;
     assert!(matches!(refused, Err(DbError::Config(_))));
 }
+
+#[tokio::test]
+async fn a_worker_with_an_empty_id_is_refused() {
+    let pool = anchor::connect_lazy(
+        "postgres://u:p@127.0.0.1:1/none",
+        &anchor::PoolConfig::new(1, Duration::from_secs(1)),
+    )
+    .unwrap();
+    let handlers: Vec<Box<dyn Handler>> = vec![Box::new(Failing)];
+    let refused = run_worker(&pool, &handlers, &quick(""), async {}).await;
+    assert!(
+        matches!(&refused, Err(DbError::Config(why)) if why.contains("worker id")),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn run_worker_fails_when_initial_heartbeat_cannot_reach_database() {
+    let pool = anchor::connect_lazy(
+        "postgres://u:p@127.0.0.1:1/none",
+        &anchor::PoolConfig::new(1, Duration::from_millis(200)),
+    )
+    .unwrap();
+    let handlers: Vec<Box<dyn Handler>> = vec![Box::new(Failing)];
+    let result = run_worker(&pool, &handlers, &quick("w1"), async {}).await;
+    assert!(matches!(result, Err(DbError::Sqlx(_))));
+}
