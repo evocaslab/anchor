@@ -221,6 +221,13 @@ async fn a_clone_of_a_template_has_its_schema_and_no_rows_of_other_tests() {
 }
 
 #[tokio::test]
+async fn a_clone_of_a_missing_template_is_a_database_error() {
+    let Some(url) = admin() else { return };
+    let cloned = TestDb::from_template(&url, "anchor_missing_template_db").await;
+    assert!(matches!(cloned, Err(TestDbError::Db(DbError::Sqlx(_)))));
+}
+
+#[tokio::test]
 async fn a_url_query_survives_and_cleanup_and_drop_remove_the_database() {
     let Some(url) = admin() else { return };
     let with_query = format!(
