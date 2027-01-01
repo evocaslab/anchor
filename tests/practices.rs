@@ -8,7 +8,11 @@ use std::time::Duration;
 
 use anchor::migrations::{compare_versions, evaluate_prefixed_versions, missing_columns};
 use anchor::pool::{DEFAULT_IDLE_TIMEOUT, DEFAULT_MAX_LIFETIME, normalize_url};
-use anchor::testing::{quote_ident, retry, with_database};
+use anchor::testing::{
+    BIG_TABLE_ROWS, ForeignKeyException, SessionTimeLimits, UnindexedForeignKey,
+    check_plan_uses_index, check_query_counts, check_time_limits, check_unindexed_foreign_keys,
+    parse_explain_plan, quote_ident, retry, with_database,
+};
 use anchor::{DbError, PoolConfig, SchemaError, connect_options};
 use sqlx::error::{DatabaseError, ErrorKind};
 
@@ -389,4 +393,147 @@ async fn retry_stops_at_the_first_success_and_at_the_attempt_limit() {
     })
     .await;
     assert_eq!(failed, Err(4));
+}
+
+// query performance test helpers
+
+#[test]
+fn query_count_check_passes_when_equal_and_prints_repeated_statement_on_growth() {
+    let fixed = vec!["SELECT id, body FROM notes".to_owned()];
+    assert!(check_query_counts(3, &fixed, 30, &fixed).is_ok());
+
+    let empty: Vec<String> = Vec::new();
+    let none = check_query_counts(3, &empty, 30, &empty).unwrap_err();
+    assert!(none.contains("no sqlx::query events"), "{none}");
+
+    let repeated = "SELECT body FROM notes WHERE user_id = $1";
+    let mut small = vec!["SELECT id FROM users".to_owned()];
+    small.extend(std::iter::repeat_n(repeated.to_owned(), 3));
+    let mut large = vec!["SELECT id FROM users".to_owned()];
+    large.extend(std::iter::repeat_n(repeated.to_owned(), 30));
+    let err = check_query_counts(3, &small, 30, &large).unwrap_err();
+    assert!(err.contains("4 queries for 3 rows"), "{err}");
+    assert!(err.contains("31 queries for 30 rows"), "{err}");
+    assert!(err.contains(&format!("3 -> 30: {repeated}")), "{err}");
+}
+
+#[test]
+fn unindexed_foreign_keys_fail_unless_named_with_a_reason() {
+    let unindexed = vec![UnindexedForeignKey {
+        schema: "public".to_owned(),
+        table: "notes".to_owned(),
+        constraint: "notes_user_id_fkey".to_owned(),
+        columns: vec!["user_id".to_owned()],
+    }];
+    assert!(check_unindexed_foreign_keys(&[], &[]).is_ok());
+
+    let err = check_unindexed_foreign_keys(&unindexed, &[]).unwrap_err();
+    assert!(err.contains("public.notes (user_id)"), "{err}");
+    assert!(err.contains("notes_user_id_fkey"), "{err}");
+
+    let no_reason = ForeignKeyException::new("notes_user_id_fkey", "   ");
+    let err = check_unindexed_foreign_keys(&unindexed, &[no_reason]).unwrap_err();
+    assert!(err.contains("needs a reason"), "{err}");
+
+    let no_name = ForeignKeyException::new("", "tiny table");
+    let err = check_unindexed_foreign_keys(&unindexed, &[no_name]).unwrap_err();
+    assert!(err.contains("must name a constraint"), "{err}");
+
+    let allowed = ForeignKeyException::new("notes_user_id_fkey", "write-only archive");
+    assert!(check_unindexed_foreign_keys(&unindexed, &[allowed]).is_ok());
+}
+
+#[test]
+fn an_exception_never_hides_a_foreign_key_of_the_same_name_elsewhere() {
+    let in_schema = |schema: &str| UnindexedForeignKey {
+        schema: schema.to_owned(),
+        table: "notes".to_owned(),
+        constraint: "notes_user_id_fkey".to_owned(),
+        columns: vec!["user_id".to_owned()],
+    };
+    let unindexed = vec![in_schema("app"), in_schema("archive")];
+
+    let bare = ForeignKeyException::new("notes_user_id_fkey", "write-only archive");
+    let err = check_unindexed_foreign_keys(&unindexed, &[bare]).unwrap_err();
+    assert!(err.contains("schema.table.constraint"), "{err}");
+
+    let archive =
+        ForeignKeyException::new("archive.notes.notes_user_id_fkey", "write-only archive");
+    let err = check_unindexed_foreign_keys(&unindexed, &[archive]).unwrap_err();
+    assert!(err.contains("app.notes (user_id)"), "{err}");
+    assert!(!err.contains("archive.notes (user_id)"), "{err}");
+
+    let app = ForeignKeyException::new("app.notes.notes_user_id_fkey", "three rows");
+    assert!(check_unindexed_foreign_keys(&unindexed, &[archive, app]).is_ok());
+}
+
+#[test]
+fn time_limits_check_requires_both_timeouts_to_be_non_zero() {
+    let ok = SessionTimeLimits {
+        statement_timeout: Duration::from_secs(30),
+        idle_in_transaction_timeout: Duration::from_mins(1),
+    };
+    assert!(check_time_limits(ok).is_ok());
+
+    let both_zero = check_time_limits(SessionTimeLimits {
+        statement_timeout: Duration::ZERO,
+        idle_in_transaction_timeout: Duration::ZERO,
+    })
+    .unwrap_err();
+    assert!(both_zero.contains("statement_timeout is 0"), "{both_zero}");
+    assert!(
+        both_zero.contains("idle_in_transaction_session_timeout is 0"),
+        "{both_zero}"
+    );
+
+    let one_zero = check_time_limits(SessionTimeLimits {
+        statement_timeout: Duration::from_secs(10),
+        idle_in_transaction_timeout: Duration::ZERO,
+    })
+    .unwrap_err();
+    assert!(!one_zero.contains("statement_timeout is 0"), "{one_zero}");
+    assert!(
+        one_zero.contains("idle_in_transaction_session_timeout is 0"),
+        "{one_zero}"
+    );
+}
+
+#[test]
+fn explain_plan_check_rejects_big_seq_scans_and_allows_tiny_lookup_tables() {
+    let seq_plan = vec![
+        "Seq Scan on items  (cost=0.00..35.50 rows=1 width=16)".to_owned(),
+        "  Filter: (code = 'Seq Scan on ignored'::text)".to_owned(),
+    ];
+    let parsed = parse_explain_plan(&seq_plan);
+    assert!(!parsed.uses_index);
+    assert_eq!(parsed.seq_scans, vec!["items"]);
+    let err = check_plan_uses_index(
+        "SELECT id FROM items WHERE code = 'x'",
+        &seq_plan,
+        &[("items".to_owned(), Some(1000))],
+        BIG_TABLE_ROWS,
+    )
+    .unwrap_err();
+    assert!(err.contains("big table `items`"), "{err}");
+    assert!(err.contains("plan contains no index scan"), "{err}");
+
+    let indexed_with_lookup = vec![
+        "Hash Join  (cost=1.10..10.50 rows=1 width=32)".to_owned(),
+        "  ->  Index Scan using items_code_idx on items i  (cost=0.28..8.30 rows=1 width=16)"
+            .to_owned(),
+        "  ->  Hash  (cost=1.03..1.03 rows=3 width=24)".to_owned(),
+        "        ->  Seq Scan on statuses s  (cost=0.00..1.03 rows=3 width=24)".to_owned(),
+    ];
+    let parsed_join = parse_explain_plan(&indexed_with_lookup);
+    assert!(parsed_join.uses_index);
+    assert_eq!(parsed_join.seq_scans, vec!["statuses"]);
+    assert!(
+        check_plan_uses_index(
+            "SELECT i.id, s.label FROM items i JOIN statuses s ON s.id = i.status_id WHERE i.code = 'x'",
+            &indexed_with_lookup,
+            &[("statuses".to_owned(), Some(3))],
+            BIG_TABLE_ROWS,
+        )
+        .is_ok()
+    );
 }

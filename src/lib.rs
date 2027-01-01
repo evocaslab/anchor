@@ -5,7 +5,7 @@
 //! | [`pool`] | [`PoolConfig`] (every knob explicit), [`connect`], [`connect_lazy`], [`connect_options`] (URL forms, `TimeZone=UTC`) |
 //! | [`error`] | [`DbError`], [`begin`], [`DbError::is_unique_violation`] |
 //! | [`migrations`] | [`migrate`], [`head_version`], [`check_schema`] (version based), [`schema_check`] (prefixed history), [`schema_dump`], [`missing_columns`], [`SchemaError`], [`SchemaStatus`], [`is_up`] |
-//! | `testing` (feature `testing`) | `TestDb`: a throwaway database per test, from a template or migrated; `upgrade_and_dump`, `assert_upgrade_matches_snapshot!` |
+//! | `testing` (feature `testing`) | `TestDb`: a throwaway database per test, from a template or migrated; `upgrade_and_dump`, `assert_upgrade_matches_snapshot!`; query guards `assert_same_query_count`, `assert_foreign_keys_indexed`, `assert_time_limits`, `assert_uses_index` |
 //! | `jobs` (feature `jobs`) | a job queue: `enqueue`, `claim`, leases, backoff with jitter, dead jobs, `retry` |
 //! | `worker` (feature `jobs`) | `run_worker`: the loop that runs a `Handler` per kind of job |
 //!

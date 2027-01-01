@@ -3,8 +3,12 @@
 
 use std::time::Duration;
 
-use anchor::testing::{TestDb, admin_url_from_env};
+use anchor::testing::{
+    ForeignKeyException, TestDb, admin_url_from_env, assert_foreign_keys_indexed,
+    assert_same_query_count, assert_time_limits, assert_uses_index,
+};
 use anchor::{DbError, PoolConfig, SchemaError};
+use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./tests/migrations");
@@ -260,4 +264,256 @@ async fn schema_dump_is_deterministic_and_upgrade_macro_matches_snapshot() {
     .unwrap();
     anchor::assert_upgrade_matches_snapshot!(&url, &tag_dir, &MIGRATOR, "public", &first);
     let _ = std::fs::remove_dir_all(&tag_dir);
+}
+
+fn panic_message(err: tokio::task::JoinError) -> String {
+    let payload = err.into_panic();
+    if let Some(msg) = payload.downcast_ref::<String>() {
+        msg.clone()
+    } else if let Some(msg) = payload.downcast_ref::<&str>() {
+        (*msg).to_owned()
+    } else {
+        String::new()
+    }
+}
+
+async fn seed_accounts_and_entries(pool: &PgPool, count: usize) {
+    sqlx::query("TRUNCATE entries, accounts RESTART IDENTITY")
+        .execute(pool)
+        .await
+        .unwrap();
+    let count_i64 = i64::try_from(count).unwrap();
+    sqlx::query(
+        "INSERT INTO accounts (name)
+         SELECT 'acct-' || g FROM generate_series(1, $1) AS g",
+    )
+    .bind(count_i64)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO entries (account_id, body)
+         SELECT id, 'entry-' || id FROM accounts",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn assert_same_query_count_catches_n_plus_one_and_passes_on_a_join() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::empty(&url).await.unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE accounts (id bigserial PRIMARY KEY, name text NOT NULL);
+         CREATE TABLE entries (
+             id bigserial PRIMARY KEY,
+             account_id bigint NOT NULL REFERENCES accounts(id),
+             body text NOT NULL
+         );
+         CREATE INDEX entries_account_id_idx ON entries (account_id);",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    // Planted bad case: 1 query for accounts + N queries for entries.
+    let bad_pool = db.pool.clone();
+    let failure = tokio::spawn(async move {
+        assert_same_query_count(
+            3,
+            30,
+            |n| {
+                let pool = bad_pool.clone();
+                async move {
+                    seed_accounts_and_entries(&pool, n).await;
+                }
+            },
+            |()| {
+                let pool = bad_pool.clone();
+                async move {
+                    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM accounts ORDER BY id")
+                        .fetch_all(&pool)
+                        .await
+                        .unwrap();
+                    for id in ids {
+                        let _: Vec<String> =
+                            sqlx::query_scalar("SELECT body FROM entries WHERE account_id = $1")
+                                .bind(id)
+                                .fetch_all(&pool)
+                                .await
+                                .unwrap();
+                    }
+                }
+            },
+        )
+        .await;
+    })
+    .await
+    .expect_err("expected N+1 loop to fail assert_same_query_count");
+    let message = panic_message(failure);
+    assert!(message.contains("4 queries for 3 rows"), "{message}");
+    assert!(message.contains("31 queries for 30 rows"), "{message}");
+    assert!(
+        message.contains("SELECT body FROM entries WHERE account_id = $1"),
+        "{message}"
+    );
+
+    // Fixed case: a single JOIN serves 3 and 30 rows in 1 query each.
+    let pool = &db.pool;
+    assert_same_query_count(
+        3,
+        30,
+        |n| async move { seed_accounts_and_entries(pool, n).await },
+        |()| async move {
+            let rows: Vec<(i64, String)> = sqlx::query_as(
+                "SELECT a.id, e.body
+                 FROM accounts a
+                 JOIN entries e ON e.account_id = a.id
+                 ORDER BY a.id",
+            )
+            .fetch_all(pool)
+            .await
+            .unwrap();
+            assert_ne!(rows, [] as [(i64, std::string::String); 0]);
+        },
+    )
+    .await;
+
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn assert_foreign_keys_indexed_catches_missing_and_partial_indexes_and_passes_when_fixed() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::empty(&url).await.unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE parents (id bigserial PRIMARY KEY);
+         CREATE TABLE children (
+             id bigserial PRIMARY KEY,
+             parent_id bigint NOT NULL REFERENCES parents(id),
+             active boolean NOT NULL DEFAULT true
+         );",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    // Planted bad case: foreign key without an index.
+    let pool = db.pool.clone();
+    let failure = tokio::spawn(async move {
+        assert_foreign_keys_indexed(&pool, &[]).await;
+    })
+    .await
+    .expect_err("expected unindexed foreign key to fail");
+    let message = panic_message(failure);
+    assert!(message.contains("children_parent_id_fkey"), "{message}");
+    assert!(message.contains("public.children"), "{message}");
+
+    // A partial index does not cover the foreign key either.
+    sqlx::query("CREATE INDEX children_partial_idx ON children (parent_id) WHERE active")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let pool = db.pool.clone();
+    let partial_failure = tokio::spawn(async move {
+        assert_foreign_keys_indexed(&pool, &[]).await;
+    })
+    .await
+    .expect_err("expected partial index not to satisfy foreign key check");
+    let partial_msg = panic_message(partial_failure);
+    assert!(partial_msg.contains("children_parent_id_fkey"));
+
+    // Named exception with a reason passes.
+    let exception = ForeignKeyException::new("children_parent_id_fkey", "small archive table");
+    assert_foreign_keys_indexed(&db.pool, &[exception]).await;
+
+    // Fixed case: full covering index passes with no exceptions.
+    sqlx::query("CREATE INDEX children_parent_id_idx ON children (parent_id)")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    assert_foreign_keys_indexed(&db.pool, &[]).await;
+
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn assert_time_limits_fails_when_disabled_and_passes_when_set() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::empty(&url).await.unwrap();
+
+    // Planted bad case: default PoolConfig leaves both PostgreSQL limits at 0.
+    let unlimited = anchor::connect(&db.url, &PoolConfig::new(2, Duration::from_secs(5)))
+        .await
+        .unwrap();
+    let check_pool = unlimited.clone();
+    let failure = tokio::spawn(async move {
+        assert_time_limits(&check_pool).await;
+    })
+    .await
+    .expect_err("expected zero session timeouts to fail");
+    let message = panic_message(failure);
+    assert!(message.contains("statement_timeout"), "{message}");
+    assert!(
+        message.contains("idle_in_transaction_session_timeout"),
+        "{message}"
+    );
+    unlimited.close().await;
+
+    // Fixed case: both session timeouts configured.
+    let limited_config = PoolConfig::new(2, Duration::from_secs(5))
+        .with_session_timeouts(Duration::from_secs(30), Duration::from_mins(1));
+    let limited = anchor::connect(&db.url, &limited_config).await.unwrap();
+    assert_time_limits(&limited).await;
+    limited.close().await;
+
+    db.cleanup().await.unwrap();
+}
+
+#[tokio::test]
+async fn assert_uses_index_catches_seq_scan_and_passes_with_index() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::empty(&url).await.unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE statuses (id int PRIMARY KEY, label text NOT NULL);
+         INSERT INTO statuses (id, label) VALUES (1, 'open'), (2, 'closed'), (3, 'archived');
+         CREATE TABLE items (
+             id bigserial PRIMARY KEY,
+             status_id int NOT NULL REFERENCES statuses(id),
+             code text NOT NULL
+         );
+         CREATE INDEX items_status_id_idx ON items (status_id);
+         INSERT INTO items (status_id, code)
+         SELECT ((g - 1) % 3) + 1, 'item-' || g
+         FROM generate_series(1, 2000) AS g;",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    // Planted bad case: big table queried on unindexed `code`.
+    let pool = db.pool.clone();
+    let failure = tokio::spawn(async move {
+        assert_uses_index(&pool, "SELECT id FROM items WHERE code = 'item-500'").await;
+    })
+    .await
+    .expect_err("expected unindexed big-table query to fail");
+    let message = panic_message(failure);
+    assert!(message.contains("Seq Scan"), "{message}");
+    assert!(message.contains("items"), "{message}");
+
+    // Fixed case: add the index, then both a point lookup and a join with the tiny lookup table pass.
+    sqlx::query("CREATE INDEX items_code_idx ON items (code)")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    assert_uses_index(&db.pool, "SELECT id FROM items WHERE code = 'item-500'").await;
+    assert_uses_index(
+        &db.pool,
+        "SELECT i.id, s.label FROM items i JOIN statuses s ON s.id = i.status_id WHERE i.code = 'item-500'",
+    )
+    .await;
+
+    db.cleanup().await.unwrap();
 }

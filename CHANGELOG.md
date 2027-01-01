@@ -20,6 +20,14 @@ Every major version carries a **Migration** line: what a consumer changes to upg
 - Feature `testing`: `upgrade_and_dump(admin_url, from_dir, head, schema)` and the
   `assert_upgrade_matches_snapshot!` macro to verify upgrades from a previous release tag's migrations directory match
   the committed head snapshot.
+- Feature `testing`: query-quality test helpers — `assert_same_query_count` (plus `count_queries` and
+  `check_query_counts`) to catch N+1 query loops from sqlx's `sqlx::query` tracing events and print repeated
+  statements; `assert_foreign_keys_indexed` (plus `unindexed_foreign_keys`, `ForeignKeyException`, and
+  `check_unindexed_foreign_keys`) to check the PostgreSQL catalogue for unindexed or partially indexed foreign keys;
+  `assert_time_limits` (plus `session_time_limits` and `check_time_limits`) to verify `statement_timeout` and
+  `idle_in_transaction_session_timeout` are non-zero; and `assert_uses_index` (plus `parse_explain_plan` and
+  `check_plan_uses_index`) to verify `EXPLAIN` plans use an index without sequentially scanning a big table. Feature
+  `testing` now enables `dep:tracing` (already a transitive dependency of `sqlx-core`).
 - `REUSE.toml` and `reuse lint` in the gate, `TRADEMARKS.md` (name policy) and `CONTRIBUTING.md` (DCO sign-off); docs
   are CC BY 4.0 (licence option B).
 

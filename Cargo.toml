@@ -20,8 +20,10 @@ name = "anchor"
 # Document every cargo feature here, one comment line each, and what it pulls in.
 [features]
 default = []
-# `testing`: throwaway test databases (`anchor::testing::TestDb`); dev use only, adds nothing to a production build.
-testing = []
+# `testing`: throwaway test databases (`anchor::testing::TestDb`) and query assertions (`assert_same_query_count`,
+# `assert_foreign_keys_indexed`, `assert_time_limits`, `assert_uses_index`); dev use only, pulls only `tracing`
+# (already a transitive dependency of sqlx) and adds nothing to a production build.
+testing = ["dep:tracing"]
 # `jobs`: the job queue (`anchor::jobs`, `anchor::worker`); pulls serde_json (payloads), tracing (the worker's log),
 # sqlx's `json` and tokio's `macros`.
 jobs = ["dep:serde_json", "dep:tracing", "sqlx/json", "tokio/macros"]

@@ -13,7 +13,7 @@ databases and often a small job queue. anchor is that code, tested once, with yo
 
 ## Compared with
 
-Checked on 2026-12-31.
+Checked on 2027-01-01.
 
 | Alternative | Best at | Pick it instead when |
 | --- | --- | --- |
@@ -23,10 +23,15 @@ Checked on 2026-12-31.
 | [underway](https://github.com/maxcountryman/underway) | Durable multi-step workflows and cron on PostgreSQL | The work is a chain of typed steps |
 | [sqlxmq](https://github.com/Diggsey/sqlxmq) | A transactional queue on sqlx with `NOTIFY` polling and check-pointing | You want only a queue, with those |
 | [pgtemp](https://github.com/boustrophedon/pgtemp) | Starts temporary PostgreSQL servers, as a library or a command | The tests have no PostgreSQL server to use |
+| [hotpath](https://crates.io/crates/hotpath) | Runtime performance, memory and SQL profiling across sqlx, Diesel and SeaORM | You want live hot-path profiling rather than one-line test assertions |
+| [explainsql](https://crates.io/crates/explainsql) | Interactive terminal diagnostic tool and index advisor for `EXPLAIN (ANALYZE, BUFFERS)` | You want an interactive TUI to investigate slow plans |
+| [explained](https://crates.io/crates/explained) | Wrapping `EXPLAIN` through a PostgreSQL helper function | You only need an `EXPLAIN` wrapper and no N+1, FK or timeout checks |
 
 anchor is for the parts around these: `check_schema` passes on a database that is ahead of the binary and names what
 is missing otherwise (sqlx's `Migrator::run` applies migrations instead), test databases can be cloned from a
-template, and the queue is optional and small, with tables you copy into your own migration.
+template, query assertions (`assert_same_query_count`, `assert_foreign_keys_indexed`, `assert_time_limits`,
+`assert_uses_index`) reuse `sqlx` and `tracing` (already pulled by `sqlx-core`) with zero extra crates, and the queue
+is optional and small, with tables you copy into your own migration.
 
 ## What stays out
 
@@ -34,6 +39,7 @@ Your tables, queries and migrations; cron and workflows; a web screen; running a
 
 ## Sources
 
-Searched crates.io and GitHub for: sqlx test databases; PostgreSQL job queues for Rust. Read on 2026-12-31: the READMEs
-of the six repositories above, and the source of sqlx 0.9 (`Migrator`, its PostgreSQL testing support). Other tools may
-exist.
+Searched crates.io and GitHub for: sqlx test databases; PostgreSQL job queues for Rust; sqlx query counter, N+1 test
+helpers, PostgreSQL foreign-key index checks and `EXPLAIN` assertions. Read on 2026-12-31 and 2027-01-01: the READMEs
+and crate listings of the repositories above, and the source of sqlx 0.9 (`Migrator`, `QueryLogger`, PostgreSQL testing
+support). Other tools may exist.

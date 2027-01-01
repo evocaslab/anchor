@@ -7,7 +7,11 @@ use anchor::SchemaError;
 use anchor::jobs::{backoff_ceiling, full_jitter, random_unit};
 use anchor::migrations::{compare_versions, evaluate_prefixed_versions, missing_columns};
 use anchor::pool::normalize_url;
-use anchor::testing::{quote_ident, with_database};
+use anchor::testing::{
+    ForeignKeyException, SessionTimeLimits, UnindexedForeignKey, check_plan_uses_index,
+    check_query_counts, check_time_limits, check_unindexed_foreign_keys, parse_explain_plan,
+    quote_ident, with_database,
+};
 use proptest::prelude::*;
 
 proptest! {
@@ -157,5 +161,74 @@ proptest! {
         prop_assert!(missing_columns(&prev_dump, &prev_dump).is_empty());
         let missing = missing_columns(&prev_dump, &head_dump);
         prop_assert!(missing.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    /// Equal non-empty statement lists pass `check_query_counts`, while repeating one statement extra times fails
+    /// and names that statement.
+    #[test]
+    fn check_query_counts_accepts_constant_and_flags_growth(
+        base in proptest::collection::vec("SELECT [a-z_]{1,8}", 1..8),
+        extra in "SELECT [a-z_]{1,8} WHERE id = \\$1",
+        repeats in 1_usize..10,
+    ) {
+        prop_assert!(check_query_counts(3, &base, 30, &base).is_ok());
+        let mut larger = base.clone();
+        larger.extend(std::iter::repeat_n(extra.clone(), repeats));
+        let err = check_query_counts(3, &base, 30, &larger).unwrap_err();
+        prop_assert!(err.contains(&extra));
+    }
+
+    /// Excepting every unindexed constraint with a non-empty reason passes; leaving any out fails and names it.
+    #[test]
+    fn check_unindexed_foreign_keys_matches_exceptions(
+        names in proptest::collection::btree_set("[a-z]{1,8}_fkey", 1..8),
+    ) {
+        let items: Vec<UnindexedForeignKey> = names
+            .iter()
+            .map(|constraint| UnindexedForeignKey {
+                schema: "public".to_owned(),
+                table: "t".to_owned(),
+                constraint: constraint.clone(),
+                columns: vec!["ref_id".to_owned()],
+            })
+            .collect();
+        let all: Vec<ForeignKeyException<'_>> = items
+            .iter()
+            .map(|fk| ForeignKeyException::new(&fk.constraint, "justified"))
+            .collect();
+        prop_assert!(check_unindexed_foreign_keys(&items, &all).is_ok());
+
+        let err = check_unindexed_foreign_keys(&items, &all[1..]).unwrap_err();
+        prop_assert!(err.contains(&items[0].constraint));
+    }
+
+    /// `check_time_limits` passes iff both timeouts are non-zero.
+    #[test]
+    fn check_time_limits_passes_iff_both_non_zero(stmt_ms in 0_u64..100_000, idle_ms in 0_u64..100_000) {
+        let limits = SessionTimeLimits {
+            statement_timeout: Duration::from_millis(stmt_ms),
+            idle_in_transaction_timeout: Duration::from_millis(idle_ms),
+        };
+        prop_assert_eq!(check_time_limits(limits).is_ok(), stmt_ms > 0 && idle_ms > 0);
+    }
+
+    /// `parse_explain_plan` never panics and returns sorted, unique sequential-scan targets; `check_plan_uses_index`
+    /// always rejects a sequential scan on a table at or above the threshold.
+    #[test]
+    fn explain_plan_helpers_are_total_and_enforce_threshold(
+        lines in proptest::collection::vec(".*", 0..12),
+        table in "[a-z][a-z0-9_]{0,10}",
+        rows in 0_u64..500,
+        threshold in 1_usize..200,
+    ) {
+        let summary = parse_explain_plan(&lines);
+        prop_assert!(summary.seq_scans.windows(2).all(|w| w[0] < w[1]));
+
+        let plan = vec![
+            "Index Scan using idx on other  (cost=0.1..1.0 rows=1 width=8)".to_owned(),
+            format!("  ->  Seq Scan on {table}  (cost=0.0..10.0 rows=1 width=8)"),
+        ];
+        let result = check_plan_uses_index("SELECT 1", &plan, &[(table, Some(rows))], threshold);
+        prop_assert_eq!(result.is_ok(), rows < u64::try_from(threshold).unwrap_or(u64::MAX));
     }
 }

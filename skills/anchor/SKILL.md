@@ -30,7 +30,9 @@ owns its migrations and SQL. The README ("Use", "Test databases", "Words") and t
 5. Errors: map `DbError` and `SchemaError` to the service's own error type; `DbError::is_unique_violation("<constraint>")`
    tells a duplicate row apart.
 6. Tests: `anchor::testing::admin_url_from_env("<YOUR_VAR>")`, then `TestDb::migrated(&admin, &MIGRATOR)` (or
-   `TestDb::from_template` for speed); call `db.cleanup().await` at the end. For upgrade matrix tests, use
+   `TestDb::from_template` for speed); call `db.cleanup().await` at the end. Guard query quality in one line each with
+   `assert_same_query_count(3, 30, setup, run)`, `assert_foreign_keys_indexed(&pool, exceptions)`,
+   `assert_time_limits(&pool)`, and `assert_uses_index(&pool, sql)`. For upgrade matrix tests, use
    `anchor::testing::upgrade_and_dump` or `anchor::assert_upgrade_matches_snapshot!` against the previous tag's
    migrations directory (e.g. extracted via `git archive <tag> migrations | tar -x -C <dir>` or `git show`). For
    contract-step checks, assert `anchor::missing_columns(previous, head).is_empty()`.
