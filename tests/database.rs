@@ -42,6 +42,24 @@ async fn a_migrated_database_passes_the_schema_check_and_answers() {
     db.cleanup().await.unwrap();
 }
 
+/// The name goes into the SQL text, so an existing table with an odd name is refused before that.
+#[tokio::test]
+async fn a_migrations_table_with_a_name_that_is_not_plain_is_refused() {
+    let Some(url) = admin() else { return };
+    let db = TestDb::empty(&url).await.unwrap();
+    sqlx::raw_sql(r#"CREATE TABLE "bad-name" (version bigint, success boolean)"#)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let mut migrator = sqlx::migrate!("./tests/migrations");
+    migrator.dangerous_set_table_name(r#""bad-name""#);
+    assert!(matches!(
+        anchor::check_schema(&db.pool, Box::leak(Box::new(migrator))).await,
+        Err(SchemaError::Db(DbError::Config(_)))
+    ));
+    db.cleanup().await.unwrap();
+}
+
 #[tokio::test]
 async fn an_unmigrated_database_is_missing() {
     let Some(url) = admin() else { return };
