@@ -38,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sqlx::migrate::Migrator;
@@ -459,12 +459,20 @@ impl tracing::Subscriber for QueryCollector {
     fn exit(&self, _span: &tracing::span::Id) {}
 }
 
+/// Two dispatchers that record nothing and live as long as the process. While only one dispatcher is registered,
+/// `tracing` asks just the current thread's default whether a log point is wanted, so a parallel test that reaches
+/// sqlx's first would cache "never" and the collector would miss it.
+static SHARED_INTEREST: LazyLock<[tracing::Dispatch; 2]> = LazyLock::new(|| {
+    [(); 2].map(|()| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()))
+});
+
 /// Runs `future` under a task-scoped tracing subscriber that records every `sqlx::query` event.
 ///
 /// Safe to use in parallel tests: the subscriber is attached only to `future` (including in-process handlers such
 /// as axum `oneshot` calls). Detached `tokio::spawn` tasks are not counted unless they inherit the current
 /// subscriber.
 pub async fn count_queries<T, Fut: Future<Output = T>>(future: Fut) -> (T, QueryReport) {
+    LazyLock::force(&SHARED_INTEREST);
     let statements = Arc::new(Mutex::new(Vec::new()));
     let collector = QueryCollector {
         statements: Arc::clone(&statements),
@@ -968,6 +976,20 @@ pub async fn assert_uses_index(pool: &PgPool, sql: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn count_queries_records_a_statement_whose_log_point_another_thread_reached_first() {
+        fn log() {
+            tracing::debug!(target: "sqlx::query", summary = "SELECT 1");
+        }
+        let ((), report) = count_queries(async {
+            // A parallel test: its thread has no subscriber and registers the log point first.
+            assert!(std::thread::spawn(log).join().is_ok());
+            log();
+        })
+        .await;
+        assert_eq!(report.statements(), ["SELECT 1"]);
+    }
 
     #[test]
     fn normalize_statement_prefers_full_statement_and_falls_back_to_summary() {
